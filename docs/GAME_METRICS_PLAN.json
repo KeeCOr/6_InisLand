@@ -1,0 +1,474 @@
+{
+  "schema_version": "1.0.0",
+  "game_id": "game-06",
+  "number": 6,
+  "name": "InisLand",
+  "source_root": "C:/work/project-resume/games/6_IL",
+  "gdd_files": [
+    "C:/work/project-resume/games/6_IL/docs/InisLand_기획서.md",
+    "C:/work/project-resume/games/6_IL/docs/InisLand_기획서.html"
+  ],
+  "status": {
+    "spec": "applied_to_gdd",
+    "runtime_added_this_task": true,
+    "pivot_execution": "generated_runtime_qa"
+  },
+  "core_loop": "사용자 확정: 중세 북유럽 설원에서 아버지가 돌아올 마을을 복구하고, 밤에는 뱀파이어 서바이벌형 생존 전투를 즐기는 경험. 자동 공격과 채집·건설·동료 영입을 결합한다.",
+  "run_unit": "GameSession의 한 방문. 새 모험과 저장 이어하기를 resumed로 구분한다. 영구 캠페인 전체나 방문 간 지속 플레이 시간이 아니다.",
+  "existing_measurement": [
+    "Unity GameSession counters (kills/losses/score/day), SaveFileV1/WorldSave slots, typed EventBus. ResourceStore emits actualDelta/total after capped additions. No analytics export found in scoped Unity scan. Coexisting src web prototype excluded."
+  ],
+  "events": [
+    {
+      "name": "session_started",
+      "status": "implemented",
+      "trigger": "Create",
+      "hook": {
+        "file": "C:/work/project-resume/games/6_IL/Assets/Scripts/Metrics/GameMetrics.cs",
+        "symbol": "Create"
+      },
+      "fields": {},
+      "dedupe": "unique event_id; authoritative accepted transition only; run terminal idempotent"
+    },
+    {
+      "name": "session_ended",
+      "status": "implemented",
+      "trigger": "Dispose",
+      "hook": {
+        "file": "C:/work/project-resume/games/6_IL/Assets/Scripts/Metrics/GameMetrics.cs",
+        "symbol": "Dispose"
+      },
+      "fields": {
+        "dropped_events": "number",
+        "write_failures": "number"
+      },
+      "dedupe": "unique event_id; authoritative accepted transition only; run terminal idempotent"
+    },
+    {
+      "name": "run_started",
+      "status": "implemented",
+      "trigger": "Awake/RestoreWorld/Start/MarkPlayerDied/HardReset/ReturnToLobby",
+      "hook": {
+        "file": "C:/work/project-resume/games/6_IL/Assets/Scripts/GameSession.cs",
+        "symbol": "Awake/RestoreWorld/Start/MarkPlayerDied/HardReset/ReturnToLobby"
+      },
+      "fields": {
+        "mode_id": "string",
+        "resumed": "boolean",
+        "start_day": "number"
+      },
+      "dedupe": "unique event_id; authoritative accepted transition only; run terminal idempotent"
+    },
+    {
+      "name": "run_ended",
+      "status": "implemented",
+      "trigger": "Awake/RestoreWorld/Start/MarkPlayerDied/HardReset/ReturnToLobby",
+      "hook": {
+        "file": "C:/work/project-resume/games/6_IL/Assets/Scripts/GameSession.cs",
+        "symbol": "Awake/RestoreWorld/Start/MarkPlayerDied/HardReset/ReturnToLobby"
+      },
+      "fields": {
+        "outcome": "string",
+        "elapsed_ms": "number",
+        "mode_id": "string",
+        "day": "number",
+        "kills": "number",
+        "companions_lost": "number",
+        "end_reason": "string"
+      },
+      "dedupe": "unique event_id; authoritative accepted transition only; run terminal idempotent"
+    },
+    {
+      "name": "night_started",
+      "status": "implemented",
+      "trigger": "BeginMeasuredNight from real NightStartedPayload or resumed world",
+      "hook": {
+        "file": "C:/work/project-resume/games/6_IL/Assets/Scripts/GameSession.cs",
+        "symbol": "BeginMeasuredNight from real NightStartedPayload or resumed world"
+      },
+      "fields": {
+        "night_id": "string",
+        "day": "number",
+        "partial": "boolean"
+      },
+      "dedupe": "unique event_id; authoritative accepted transition only; run terminal idempotent"
+    },
+    {
+      "name": "night_resolved",
+      "status": "implemented",
+      "trigger": "ResolveMeasuredNight from NightEndedPayload or actual player death",
+      "hook": {
+        "file": "C:/work/project-resume/games/6_IL/Assets/Scripts/GameSession.cs",
+        "symbol": "ResolveMeasuredNight from NightEndedPayload or actual player death"
+      },
+      "fields": {
+        "night_id": "string",
+        "day": "number",
+        "partial": "boolean",
+        "survived": "boolean",
+        "kills": "number",
+        "companions_lost": "number"
+      },
+      "dedupe": "unique event_id; authoritative accepted transition only; run terminal idempotent"
+    },
+    {
+      "name": "resource_changed",
+      "status": "implemented",
+      "trigger": "RecordResourceChange from ResourceStore.OnChanged accepted delta",
+      "hook": {
+        "file": "C:/work/project-resume/games/6_IL/Assets/Scripts/GameSession.cs",
+        "symbol": "RecordResourceChange from ResourceStore.OnChanged accepted delta"
+      },
+      "fields": {
+        "transaction_id": "string",
+        "resource_id": "string",
+        "delta": "number",
+        "before": "number",
+        "after": "number",
+        "day": "number"
+      },
+      "dedupe": "unique event_id; authoritative accepted transition only; run terminal idempotent"
+    }
+  ],
+  "runtime_event_schemas": {
+    "session_started": {},
+    "session_ended": {
+      "dropped_events": "number",
+      "write_failures": "number"
+    },
+    "run_started": {
+      "mode_id": "string",
+      "resumed": "boolean",
+      "start_day": "number"
+    },
+    "run_ended": {
+      "outcome": "string",
+      "elapsed_ms": "number",
+      "mode_id": "string",
+      "day": "number",
+      "kills": "number",
+      "companions_lost": "number",
+      "end_reason": "string"
+    },
+    "night_started": {
+      "night_id": "string",
+      "day": "number",
+      "partial": "boolean"
+    },
+    "night_resolved": {
+      "night_id": "string",
+      "day": "number",
+      "partial": "boolean",
+      "survived": "boolean",
+      "kills": "number",
+      "companions_lost": "number"
+    },
+    "resource_changed": {
+      "transaction_id": "string",
+      "resource_id": "string",
+      "delta": "number",
+      "before": "number",
+      "after": "number",
+      "day": "number"
+    }
+  },
+  "metrics": [
+    {
+      "id": "night_survival",
+      "question": "완전히 관찰한 밤의 생존 비율",
+      "source_events": [
+        "night_started",
+        "night_resolved"
+      ],
+      "analysis_unit": "entity ID declared in calculation; no joined raw-row counts",
+      "filter": "default human/playtest; QA automation explicitly selected separately",
+      "numerator": "survived=true인 distinct night_id",
+      "denominator": "partial=false인 해결 night_id",
+      "unit": "ratio_0_1",
+      "window": "explicit UTC [start,end): run-bound events use run-start cohort; runless preparation transactions use their own UTC timestamp; same-session monotonic wall time includes pause/background",
+      "empty": "ratio/mean/duration denominator 0 -> null; empty COUNT -> 0",
+      "limitations": [
+        "unresolved is not loss",
+        "association is not causal impact",
+        "QA is not human performance"
+      ],
+      "calculation": {
+        "kind": "ratio",
+        "numerator": {
+          "event": "night_resolved",
+          "where": {
+            "params.survived": true,
+            "params.partial": false
+          },
+          "distinct_by": [
+            "params.night_id"
+          ]
+        },
+        "denominator": {
+          "event": "night_resolved",
+          "where": {
+            "params.partial": false
+          },
+          "distinct_by": [
+            "params.night_id"
+          ]
+        }
+      }
+    },
+    {
+      "id": "kills_per_night",
+      "question": "완전히 관찰한 해결 밤의 처치 평균",
+      "source_events": [
+        "night_resolved"
+      ],
+      "analysis_unit": "entity ID declared in calculation; no joined raw-row counts",
+      "filter": "default human/playtest; QA automation explicitly selected separately",
+      "numerator": "밤 시작부터 해결까지 실제 TotalKills 증가 합",
+      "denominator": "partial=false 해결 밤 수",
+      "unit": "kills/night",
+      "window": "explicit UTC [start,end): run-bound events use run-start cohort; runless preparation transactions use their own UTC timestamp; same-session monotonic wall time includes pause/background",
+      "empty": "ratio/mean/duration denominator 0 -> null; empty COUNT -> 0",
+      "limitations": [
+        "unresolved is not loss",
+        "association is not causal impact",
+        "QA is not human performance"
+      ],
+      "calculation": {
+        "kind": "mean",
+        "event": "night_resolved",
+        "where": {
+          "params.partial": false
+        },
+        "field": "params.kills"
+      }
+    },
+    {
+      "id": "companion_losses_per_night",
+      "question": "완전히 관찰한 해결 밤의 동료 손실 평균",
+      "source_events": [
+        "night_resolved"
+      ],
+      "analysis_unit": "entity ID declared in calculation; no joined raw-row counts",
+      "filter": "default human/playtest; QA automation explicitly selected separately",
+      "numerator": "밤 시작부터 해결까지 실제 CompanionsLost 증가 합",
+      "denominator": "partial=false 해결 밤 수",
+      "unit": "companions/night",
+      "window": "explicit UTC [start,end): run-bound events use run-start cohort; runless preparation transactions use their own UTC timestamp; same-session monotonic wall time includes pause/background",
+      "empty": "ratio/mean/duration denominator 0 -> null; empty COUNT -> 0",
+      "limitations": [
+        "unresolved is not loss",
+        "association is not causal impact",
+        "QA is not human performance"
+      ],
+      "calculation": {
+        "kind": "mean",
+        "event": "night_resolved",
+        "where": {
+          "params.partial": false
+        },
+        "field": "params.companions_lost"
+      }
+    },
+    {
+      "id": "wood_net_change",
+      "question": "방문 중 관찰된 목재 순변화",
+      "source_events": [
+        "resource_changed"
+      ],
+      "analysis_unit": "entity ID declared in calculation; no joined raw-row counts",
+      "filter": "default human/playtest; QA automation explicitly selected separately",
+      "numerator": "resource_id=wood의 실제 signed delta 합",
+      "denominator": "해당 없음: SUM",
+      "unit": "wood",
+      "window": "explicit UTC [start,end): run-bound events use run-start cohort; runless preparation transactions use their own UTC timestamp; same-session monotonic wall time includes pause/background",
+      "empty": "ratio/mean/duration denominator 0 -> null; empty COUNT -> 0",
+      "limitations": [
+        "unresolved is not loss",
+        "association is not causal impact",
+        "QA is not human performance"
+      ],
+      "calculation": {
+        "kind": "sum",
+        "event": "resource_changed",
+        "where": {
+          "params.resource_id": "wood"
+        },
+        "field": "params.delta"
+      }
+    },
+    {
+      "id": "visit_duration_ms",
+      "question": "종결이 관찰된 방문 시간 중앙값",
+      "source_events": [
+        "run_started",
+        "run_ended"
+      ],
+      "analysis_unit": "entity ID declared in calculation; no joined raw-row counts",
+      "filter": "default human/playtest; QA automation explicitly selected separately",
+      "numerator": "같은 세션 종결 monotonic_ms - 시작 monotonic_ms",
+      "denominator": "종결 방문 쌍 수",
+      "unit": "ms",
+      "window": "explicit UTC [start,end): run-bound events use run-start cohort; runless preparation transactions use their own UTC timestamp; same-session monotonic wall time includes pause/background",
+      "empty": "ratio/mean/duration denominator 0 -> null; empty COUNT -> 0",
+      "limitations": [
+        "unresolved is not loss",
+        "association is not causal impact",
+        "QA is not human performance"
+      ],
+      "calculation": {
+        "kind": "duration",
+        "start_event": "run_started",
+        "end_event": "run_ended",
+        "statistic": "median"
+      }
+    }
+  ],
+  "pivots": [
+    {
+      "id": "night_survival_by_mode",
+      "question": "완전히 관찰한 밤의 생존 비율 by declared mode/build",
+      "source_metrics": [
+        "night_survival"
+      ],
+      "rows": [
+        "params.day"
+      ],
+      "columns": [
+        "build_id"
+      ],
+      "values": [
+        "night_survival"
+      ],
+      "filters": [
+        "human/playtest by default; QA explicit"
+      ]
+    },
+    {
+      "id": "kills_per_night_by_mode",
+      "question": "완전히 관찰한 해결 밤의 처치 평균 by declared mode/build",
+      "source_metrics": [
+        "kills_per_night"
+      ],
+      "rows": [
+        "params.day"
+      ],
+      "columns": [
+        "build_id"
+      ],
+      "values": [
+        "kills_per_night"
+      ],
+      "filters": [
+        "human/playtest by default; QA explicit"
+      ]
+    },
+    {
+      "id": "companion_losses_per_night_by_mode",
+      "question": "완전히 관찰한 해결 밤의 동료 손실 평균 by declared mode/build",
+      "source_metrics": [
+        "companion_losses_per_night"
+      ],
+      "rows": [
+        "params.day"
+      ],
+      "columns": [
+        "build_id"
+      ],
+      "values": [
+        "companion_losses_per_night"
+      ],
+      "filters": [
+        "human/playtest by default; QA explicit"
+      ]
+    },
+    {
+      "id": "wood_net_change_by_mode",
+      "question": "방문 중 관찰된 목재 순변화 by declared mode/build",
+      "source_metrics": [
+        "wood_net_change"
+      ],
+      "rows": [
+        "params.day"
+      ],
+      "columns": [
+        "build_id"
+      ],
+      "values": [
+        "wood_net_change"
+      ],
+      "filters": [
+        "human/playtest by default; QA explicit"
+      ]
+    },
+    {
+      "id": "visit_duration_ms_by_mode",
+      "question": "종결이 관찰된 방문 시간 중앙값 by declared mode/build",
+      "source_metrics": [
+        "visit_duration_ms"
+      ],
+      "rows": [
+        "params.resumed"
+      ],
+      "columns": [
+        "build_id"
+      ],
+      "values": [
+        "visit_duration_ms"
+      ],
+      "filters": [
+        "human/playtest by default; QA explicit"
+      ]
+    }
+  ],
+  "implementation_plan": [
+    "Reuse shared bounded local adapter; no network SDK",
+    "Collect accepted lifecycle/core action/result at source hooks",
+    "Compare isolated actual runtime JSONL with offline metric/pivot output",
+    "Document remaining offered-opportunity/economy instrumentation as proposed",
+    "Deliver existing supported build and verify exact runtime payload"
+  ],
+  "validation_cases": [
+    "shared core18 checks",
+    "Actual GameSession + ResourceStore Add7/Spend2/rejected spend + actual phase advancement + deduplicated death; controlled QA fixture",
+    "Actual terminal and successful/failed nights distinct; rejected Spend emitted no transaction; before+delta=after"
+  ],
+  "limitations": [
+    "현재 5개 지표이며 건설 요청/거절 분모와 요청 획득량 대비 넘침은 후속 제안이다.",
+    "밤 중간 이어하기는 partial=true로 기록하고 완전 관찰 밤 평균/비율에서 제외한다. 미해결 밤/방문은 실패로 간주하지 않는다.",
+    "자원은 초기/저장 복원 이후 실제 저장소 변화이며 수집·보상·건설 원인 구분과 순이익은 제공하지 않는다.",
+    "QA는 밤 시간을 제어하고 사망 함수를 호출했다. 자연 전투 완주나 사람 성과 자료가 아니다.",
+    "기존 최종 배포본은 보존하고 이전 전달 범위와 같은 별도 Unity QA Windows 빌드만 제공한다."
+  ],
+  "proposed_followups": [
+    "night_survival",
+    "build_conversion",
+    "resource_overflow",
+    "companion_loss_night"
+  ],
+  "runtime_vendor": [
+    {
+      "source": "C:/work/project-resume/tools/game-metrics/adapters/unity/GameMetrics.cs",
+      "destination": "Assets/Scripts/Metrics/GameMetrics.cs",
+      "version": "1.0.0-quota-sidecar",
+      "sha256": "7ee9f51094fdfce887eebcf31cc83454bca55890263e92dd5489f1ef35a0b33f"
+    },
+    {
+      "source": "C:/work/project-resume/tools/game-metrics/adapters/unity/UnityMetrics.cs",
+      "destination": "Assets/Scripts/Metrics/UnityMetrics.cs",
+      "version": "1.0.0-quota-sidecar",
+      "sha256": "e8a71be6f28cb17fe48b8255a1db65558be2006fb0cad1677c320d7a1b00a3b5"
+    }
+  ],
+  "verification": {
+    "qa_log": "D:/CodexBuilds/current/game-metrics-06-final2-qa/telemetry/game-06/05596474-04e4-45ca-ba6a-594ff05f54b9.jsonl",
+    "pivots": "D:/CodexBuilds/current/game-metrics-06-final2-qa/pivots",
+    "tests": "shared core18 + isolated GameSession PlayMode1/1; red-before-green confirmed",
+    "build": "Isolated Unity Windows QA build passed; full manifest of 157 runtime files; existing final unchanged",
+    "final_executable": "not_updated_existing_release_preserved",
+    "qa_executable": "D:/CodexBuilds/tasks/metrics-20261121/06/InisLand.exe",
+    "qa_executable_sha256": "f5f73d8616a2500e0fb0223d83774e2d7f6a74c1bbdad772f4fefc9bf5812036",
+    "runtime_manifest": "D:/CodexBuilds/tasks/metrics-20261121/06/metrics-runtime-manifest.json",
+    "assembly_sha256": "9d2a8f5fd211c37a847a1709f3038e845fff77a77267a34496c72fc1ca9cb7a4"
+  },
+  "build_id": "metrics-06-20261121-v1"
+}

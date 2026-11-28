@@ -23,7 +23,7 @@ namespace IL6.Tests
 #endif
             Time.timeScale=1;InputReader.HudBlocked=false;
             yield return SceneManager.LoadSceneAsync("BootScene");yield return null;
-            yield return SceneManager.LoadSceneAsync("SnowfieldScene");yield return new WaitForSeconds(2);
+            yield return SceneManager.LoadSceneAsync("SnowfieldScene");yield return new WaitForSecondsRealtime(2);
             var hud=Object.FindFirstObjectByType<SimpleHud>();
             typeof(SimpleHud).GetMethod("PrepareHudPreview",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(hud,null);
             hud.Player.enabled=false;hud.Attacker.enabled=false;
@@ -33,7 +33,7 @@ namespace IL6.Tests
                 view.position=new Rect(40,40,width,width*9/16+22);view.Focus();
 #endif
                 Screen.SetResolution(width,width*9/16,false);
-                yield return new WaitForSeconds(1);yield return new WaitForEndOfFrame();
+                yield return new WaitForSecondsRealtime(1);yield return new WaitForEndOfFrame();
                 var capture=ScreenCapture.CaptureScreenshotAsTexture();
                 Assert.That(capture,Is.Not.Null);
                 var path=Path.Combine(System.Environment.GetEnvironmentVariable("TEMP"),"inisland-hud-reference-"+width+".png");

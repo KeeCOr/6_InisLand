@@ -62,7 +62,7 @@ namespace IL6
             }
             GUI.EndScrollView();
             if (chosen>=0) { TryUseWorkMenuAction(chosen);return; }
-            if (UiTheme.Button(new Rect(panel.x+16,panel.yMax-60,panel.width-32,44),"닫기 · ESC",_btn)) CloseNearbyWorkMenu();
+            if (UiTheme.Button(new Rect(panel.x+16,panel.yMax-60,panel.width-32,44),"닫기 · ESC",_btn,role:UiButtonRole.Secondary)) CloseNearbyWorkMenu();
         }
     }
 }

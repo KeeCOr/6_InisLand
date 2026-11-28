@@ -15,6 +15,7 @@ namespace IL6
             return renderer.transform.TransformPoint(new Vector3(0,top,0));
         }
         public const int VariantCount=10;
+        public const float BaseScale=1.2f;
         public static float SizeMultiplierFor(Vector2 position)
         {
             int x=Mathf.FloorToInt(position.x*19.13f),y=Mathf.FloorToInt(position.y*31.73f);
@@ -43,7 +44,7 @@ namespace IL6
             if(renderer==null)return;
             var sprite=SpriteFor(VariantFor(renderer.transform.position));
             if(sprite!=null)renderer.sprite=sprite;
-            renderer.transform.localScale=Vector3.one*(1.8f*SizeMultiplierFor(renderer.transform.position));
+            renderer.transform.localScale=Vector3.one*(BaseScale*SizeMultiplierFor(renderer.transform.position));
         }
     }
 }

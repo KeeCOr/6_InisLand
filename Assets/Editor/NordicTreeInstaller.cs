@@ -8,10 +8,12 @@ namespace IL6.EditorBuild
 {
     public static class NordicTreeInstaller
     {
-        public static void Install()
+        public static void Install()=>InstallNames(new[] { "spruce", "pine", "birch", "fir", "sparse_spruce", "birch_cluster", "oak", "cedar", "larch", "cedar_young", "cedar_broad", "cedar_sparse" });
+        public static void InstallCedarVariants()=>InstallNames(new[] { "cedar_young", "cedar_broad", "cedar_sparse" });
+        private static void InstallNames(string[] names)
         {
             AssetDatabase.Refresh();
-            foreach (string name in new[] { "spruce", "pine", "birch", "fir", "sparse_spruce", "birch_cluster", "oak", "cedar", "larch" })
+            foreach (string name in names)
             {
                 string path = "Assets/Resources/Sprites/Props/NordicTrees20261102/" + name + ".png";
                 var source = new Texture2D(2, 2, TextureFormat.RGBA32, false);

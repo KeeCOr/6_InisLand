@@ -48,7 +48,7 @@ TextureImporter:
   spriteMeshType: 1
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 312.78143
+  spritePixelsToUnits: 329.9201
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
@@ -115,10 +115,10 @@ TextureImporter:
         serializedVersion: 2
         x: 0
         y: 0
-        width: 454
-        height: 454
+        width: 478
+        height: 478
       alignment: 9
-      pivot: {x: 0.5, y: 0.017621145}
+      pivot: {x: 0.5, y: 0.016736401}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       physicsShape: []
@@ -134,12 +134,12 @@ TextureImporter:
       name: back
       rect:
         serializedVersion: 2
-        x: 454
+        x: 478
         y: 0
-        width: 454
-        height: 454
+        width: 478
+        height: 478
       alignment: 9
-      pivot: {x: 0.5, y: 0.017621145}
+      pivot: {x: 0.5, y: 0.016736401}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       physicsShape: []

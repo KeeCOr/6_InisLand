@@ -5,6 +5,19 @@ namespace IL6.Tests
     public class LobbyLayoutTests
     {
         [TestCase(1280,720)] [TestCase(1600,900)] [TestCase(1920,1080)] [TestCase(2400,1080)]
+        public void LogoAndMainChoicesRemainSeparateFromSlotPanel(float width,float height)
+        {
+            var logo=LobbyLayout.Logo(width,height,true);
+            var next=LobbyLayout.MainButton(width,height,0);var fresh=LobbyLayout.MainButton(width,height,1);
+            Assert.That(logo.yMax+44,Is.LessThan(next.yMin));
+            Assert.That(next.Overlaps(fresh),Is.False);
+            foreach(var rect in new[]{logo,next,fresh})
+            {Assert.That(rect.xMin,Is.GreaterThanOrEqualTo(0));Assert.That(rect.yMin,Is.GreaterThanOrEqualTo(0));Assert.That(rect.xMax,Is.LessThanOrEqualTo(width));Assert.That(rect.yMax,Is.LessThan(height));}
+            var panel=LobbyLayout.Panel(width,height);
+            Assert.That(LobbyLayout.Logo(width,height,false).yMax,Is.LessThan(panel.yMin));
+            Assert.That(LobbyLayout.Back(panel).yMax,Is.LessThan(LobbyLayout.Slot(panel,0).yMin));
+        }
+        [TestCase(1280,720)] [TestCase(1600,900)] [TestCase(1920,1080)] [TestCase(2400,1080)]
         public void ThreeSlotCardsAndButtonsFitWithoutOverlap(float width,float height)
         {
             var panel=LobbyLayout.Panel(width,height);

@@ -3,9 +3,9 @@ namespace IL6
 {
     public sealed class SnowEmitter : MonoBehaviour
     {
-        public int Rate=72, BlizzardRate=180;
+        public int Rate=96, BlizzardRate=180;
         public float AreaWidth=32, TopOffset=10, FallSpeed=1.2f, BlizzardFallSpeed=3.8f;
-        public float Lifetime=10, ParticleSize=.2f, BlizzardParticleSize=.25f, DriftSpeed=.35f, BlizzardDriftSpeed=3.4f;
+        public float Lifetime=10, ParticleSize=.28f, BlizzardParticleSize=.34f, DriftSpeed=.35f, BlizzardDriftSpeed=3.4f;
         private readonly ParticleSystem[] _layers=new ParticleSystem[2];
         private Camera _camera; private NightController _night;
         private Material _material; private Texture2D _texture; private float _stormBlend;
@@ -44,9 +44,9 @@ namespace IL6
             for(int i=0;i<2;i++)
             {
                 var ps=_layers[i];if(ps==null)continue;bool near=i==1;float layer=near?1.45f:.72f;
-                var main=ps.main;main.startSize=new ParticleSystem.MinMaxCurve(ParticleSize*(near?.55f:.22f),Mathf.Lerp(ParticleSize,BlizzardParticleSize,_stormBlend)*(near?1:.48f));main.startColor=near?new Color(.97f,.99f,1,.85f):new Color(.86f,.92f,.99f,.70f);
+                var main=ps.main;main.startSize=new ParticleSystem.MinMaxCurve(ParticleSize*(near?.7f:.3f),Mathf.Lerp(ParticleSize,BlizzardParticleSize,_stormBlend)*(near?1:.55f));main.startColor=near?new Color(.94f,.98f,1,.98f):new Color(.70f,.82f,.94f,.80f);
                 var shape=ps.shape;shape.scale=new Vector3(w*1.25f,h*1.35f,.01f);
-                var emission=ps.emission;emission.rateOverTime=Mathf.Lerp(Rate,BlizzardRate,_stormBlend)*(near?.2f:.8f)*Mathf.Max(.65f,w*h/450);
+                var emission=ps.emission;emission.rateOverTime=Mathf.Lerp(Rate,BlizzardRate,_stormBlend)*(near?.32f:.68f)*Mathf.Max(.65f,w*h/450);
                 float fall=Mathf.Lerp(FallSpeed,BlizzardFallSpeed,_stormBlend)*layer,drift=Mathf.Lerp(DriftSpeed,BlizzardDriftSpeed,_stormBlend)*layer;
                 var velocity=ps.velocityOverLifetime;velocity.y=new ParticleSystem.MinMaxCurve(-fall*1.15f,-fall*.75f);velocity.x=new ParticleSystem.MinMaxCurve(-drift,drift*.25f);
                 var noise=ps.noise;noise.strengthX=Mathf.Lerp(.12f,.45f,_stormBlend)*layer;

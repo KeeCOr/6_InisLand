@@ -1,6 +1,8 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using IL6.Events;
+using LocalGameMetrics;
+using System.Collections.Generic;
 
 namespace IL6
 {
@@ -32,6 +34,7 @@ namespace IL6
                 PlayerDeathDay=_loadedWorld.deathDay;ConsecutiveFedDays=_loadedWorld.fedDays;
             }
             _worldReady=true;
+            if (Cycle.Phase == Phase.Night && PlayerDeathDay == 0) BeginMeasuredNight(Cycle.Day, true);
         }
 
         private void Awake()
@@ -81,6 +84,16 @@ namespace IL6
                 if (PregnancyActive && PregnancyDueDay <= 0)
                     PregnancyDueDay = save.currentDay + PregnancyDurationDays;
             }
+            _metrics = UnityMetrics.Create("game-06", "metrics-06-20261121-v1",
+                new Dictionary<string, Dictionary<string, string>> {
+                    {"run_started", GameMetrics.Fields("resumed","boolean","start_day","number")},
+                    {"run_ended", GameMetrics.Fields("day","number","kills","number","companions_lost","number","end_reason","string")},
+                    {"night_started", GameMetrics.Fields("night_id","string","day","number","partial","boolean")},
+                    {"night_resolved", GameMetrics.Fields("night_id","string","day","number","partial","boolean","survived","boolean","kills","number","companions_lost","number")},
+                    {"resource_changed", GameMetrics.Fields("transaction_id","string","resource_id","string","delta","number","before","number","after","number","day","number")}
+                });
+            _metricsRun = _metrics.StartRun(GameMetrics.Params("mode_id","adventure","resumed",save != null,"start_day",Cycle.Day));
+            Resources.OnChanged += RecordResourceChange;
         }
 
         public int LastFoodEaten { get; private set; }
@@ -132,18 +145,57 @@ namespace IL6
         {
             if (PlayerDeathDay > 0) return;
             PlayerDeathDay = Mathf.Max(1, day);
+            ResolveMeasuredNight(false);
+            EndMeasuredVisit("loss", "player_death");
         }
 
         private System.Action _unsubDay;
+        private System.Action _unsubNightStart, _unsubNightEnd;
+        private GameMetrics _metrics;
+        private string _metricsRun, _metricsNight;
+        private int _metricsNightDay, _metricsNightKills, _metricsNightLosses;
+        private bool _metricsNightPartial;
+
+        private void BeginMeasuredNight(int day, bool partial)
+        {
+            if (_metricsRun == null || _metricsNight != null || PlayerDeathDay > 0) return;
+            _metricsNight = System.Guid.NewGuid().ToString();
+            _metricsNightDay = day; _metricsNightPartial = partial;
+            _metricsNightKills = TotalKills; _metricsNightLosses = CompanionsLost;
+            _metrics.Record("night_started", GameMetrics.Params("night_id",_metricsNight,"day",day,"partial",partial), new MetricContext {RunId=_metricsRun,ScreenId="adventure"});
+        }
+        private void ResolveMeasuredNight(bool survived)
+        {
+            if (_metricsNight == null) return;
+            _metrics.Record("night_resolved", GameMetrics.Params("night_id",_metricsNight,"day",_metricsNightDay,"partial",_metricsNightPartial,
+                "survived",survived,"kills",TotalKills-_metricsNightKills,"companions_lost",CompanionsLost-_metricsNightLosses), new MetricContext {RunId=_metricsRun,ScreenId="adventure"});
+            _metricsNight=null;
+        }
+        private void RecordResourceChange(ResourceKind kind, int delta, int after)
+        {
+            if (_metricsRun == null || delta == 0) return;
+            _metrics.Record("resource_changed", GameMetrics.Params("transaction_id",System.Guid.NewGuid().ToString(),"resource_id",kind.ToString().ToLowerInvariant(),
+                "delta",delta,"before",after-delta,"after",after,"day",Cycle.Day), new MetricContext {RunId=_metricsRun,ScreenId="adventure"});
+        }
+        private void EndMeasuredVisit(string outcome, string reason)
+        {
+            if (_metricsRun == null) return;
+            _metrics.EndRun(outcome, GameMetrics.Params("day",Cycle.Day,"kills",TotalKills,"companions_lost",CompanionsLost,"end_reason",reason), new MetricContext {RunId=_metricsRun,ScreenId="adventure"});
+            _metricsRun=null; // Quit in an unfinished night remains unresolved, not a survived/failed night.
+        }
 
         private void Start()
         {
             _unsubDay = EventBus.Instance.Subscribe<DayStartedPayload>(p => OnDayStarted(p.Day));
+            _unsubNightStart = EventBus.Instance.Subscribe<NightStartedPayload>(p => BeginMeasuredNight(p.Day, false));
+            _unsubNightEnd = EventBus.Instance.Subscribe<NightEndedPayload>(p => ResolveMeasuredNight(PlayerDeathDay == 0));
         }
 
         private void OnDestroy()
         {
             _unsubDay?.Invoke();
+            _unsubNightStart?.Invoke(); _unsubNightEnd?.Invoke();
+            if (Resources != null) Resources.OnChanged -= RecordResourceChange;
             if (Instance == this) Instance = null;
         }
 
@@ -467,6 +519,7 @@ namespace IL6
         {
             if(_restartRequested)return;
             _restartRequested=true;
+            EndMeasuredVisit("quit", "restart");
             Time.timeScale=1f;
             InputReader.HudBlocked=false;
             SaveLoad.Clear();
@@ -483,6 +536,7 @@ namespace IL6
             if(_restartRequested)return;
             if(!SaveNow()){Debug.LogWarning("[SaveLoad] Could not save; keeping the current adventure open.");return;}
             _restartRequested=true;
+            EndMeasuredVisit("quit", "return_lobby");
             Time.timeScale=1;InputReader.HudBlocked=false;
             Instance=null;gameObject.SetActive(false);Destroy(gameObject);
             SceneManager.LoadSceneAsync("BootScene");

@@ -13,7 +13,7 @@ namespace IL6
     ///  Fleeing — 숨은 건물 파괴 → 가까운 적에서 도망
     /// 자동 공격: IsCombat=true 일 때만, 사거리 내 좀비에게 투사체.
     /// </summary>
-    public sealed class Companion : MonoBehaviour
+    public sealed partial class Companion : MonoBehaviour
     {
         public Transform Player;
         public float FormationRadius = 1.7f;
@@ -154,6 +154,8 @@ namespace IL6
         public void AssignGather(Gatherable target)
         {
             if (CurrentMode == Mode.Farming || CurrentMode == Mode.Hiding) return;
+            _idleGather = false;
+            _idleHunt = null;
             Target = target;
             _treeWorkTimer = 0;
             CurrentMode = target != null ? Mode.Working : Mode.Follow;
@@ -385,6 +387,7 @@ namespace IL6
 
         private void FixedUpdate()
         {
+            UpdateIdleWork();
             if (CurrentMode == Mode.Hiding) { if (_rb != null) _rb.velocity = Vector2.zero; return; }
 
             Vector2 desired;
@@ -530,6 +533,7 @@ namespace IL6
             float dist = toTarget.magnitude;
             if (dist < GatherReach)
             {
+                PlayWorkSwing(toTarget);
                 var session = GameSession.Instance;
                 if (Target.IsTree)
                 {
@@ -626,7 +630,9 @@ namespace IL6
         {
             if (_attackCd > 0f) return;
             MonoBehaviour target = FindNearestZombie(AttackRange);
-            if (target == null) target = FindNearestAnimal(AttackRange);
+            if (target == null && _idleHunt != null && !_idleHunt.IsDead
+                && Vector2.Distance(transform.position,_idleHunt.transform.position)<AttackRange) target=_idleHunt;
+            if (target == null) target = FindNearestAnimal(AttackRange,true);
             if (target == null) return;
             SpawnProjectile(target);
             _attackCd = AttackCooldown * GetCampfireFireRateMul() * CompanionTrait.AttackCooldownMultiplierFor(this);
@@ -665,8 +671,9 @@ namespace IL6
         {
             var z = FindNearestZombie(SightRange);
             if (z != null) return z.transform;
-            var a = FindNearestAnimal(SightRange);
-            return a != null ? a.transform : null;
+            var a = FindNearestAnimal(SightRange,true);
+            if(a!=null)return a.transform;
+            return _idleHunt!=null && !_idleHunt.IsDead ? _idleHunt.transform : null;
         }
 
         private float GetCampfireFireRateMul()

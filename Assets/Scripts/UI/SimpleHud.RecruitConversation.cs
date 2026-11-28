@@ -117,7 +117,7 @@ namespace IL6
             var acceptStyle=HudText.Fit(layout.Accept,new GUIContent(acceptLabel),choiceStyle);
             var declineStyle=HudText.Fit(layout.Decline,new GUIContent(declineLabel),choiceStyle);
             if(UiTheme.Button(layout.Accept,acceptLabel,acceptStyle)) { AcceptRecruitConversation();return; }
-            if(UiTheme.Button(layout.Decline,declineLabel,declineStyle)) DeclineRecruitConversation();
+            if(UiTheme.Button(layout.Decline,declineLabel,declineStyle,role:UiButtonRole.Secondary)) DeclineRecruitConversation();
         }
         private Vector2 _recruitDialogueScroll;
     }

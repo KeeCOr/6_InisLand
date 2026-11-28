@@ -12,37 +12,13 @@ namespace IL6.EditorBuild
             AssetDatabase.Refresh();
             foreach(string key in new[]{"hunter","warrior","farmer","cook","healer","aunt","uncle","child"})
             {
-                var atlas=new Texture2D(2,2,TextureFormat.RGBA32,false);
-                if(!atlas.LoadImage(File.ReadAllBytes(Archive+"/"+key+".png"))) throw new InvalidDataException(key);
-                var frames=WardrobeAtlasFrames.Load(atlas,Archive+"/"+key+".png");
-                var bounds=new RectInt[9];int tallest=0;
-                for(int i=0;i<frames.Length;i++) { bounds[i]=OpaqueBounds(frames[i]);tallest=Math.Max(tallest,bounds[i].height); }
-                float ppu=tallest*SpriteBank.CompanionScaleForRole(key).y/SpriteBank.CompanionVisualHeightForRole(key);
-                string basePath=key=="aunt"||key=="uncle"||key=="child"?"Assets/Resources/Sprites/Companions/"+key+".png":"Assets/Resources/Sprites/GeneratedStatic20261014/Companions/"+key+".png";
-                SaveSingle(basePath,frames[2],bounds[2],ppu);
-                // Preserve the existing front/back resource path and sprite names used at runtime.
-                var pair=new Texture2D(frames[0].width*2,frames[0].height,TextureFormat.RGBA32,false);
-                pair.SetPixels(0,0,frames[0].width,frames[0].height,frames[0].GetPixels());
-                // Integer division may make the middle atlas cell one pixel wider.
-                for(int y=0;y<pair.height;y++) for(int x=0;x<frames[0].width;x++) pair.SetPixel(x+frames[0].width,y,frames[1].GetPixel(x,y));
-                pair.Apply();string pairPath="Assets/Resources/Sprites/Characters/Directions20261026/"+key+".png";
-                File.WriteAllBytes(pairPath,pair.EncodeToPNG());AssetDatabase.ImportAsset(pairPath,ImportAssetOptions.ForceSynchronousImport);
-                var imp=(TextureImporter)AssetImporter.GetAtPath(pairPath);Configure(imp,ppu);imp.spriteImportMode=SpriteImportMode.Multiple;
-                imp.spritesheet=new[]{new SpriteMetaData{name="front",rect=new Rect(0,0,frames[0].width,pair.height),alignment=(int)SpriteAlignment.Custom,pivot=new Vector2(.5f,(float)bounds[0].yMin/pair.height)},new SpriteMetaData{name="back",rect=new Rect(frames[0].width,0,frames[0].width,pair.height),alignment=(int)SpriteAlignment.Custom,pivot=new Vector2(.5f,(float)bounds[1].yMin/pair.height)}};
-                imp.SaveAndReimport();
-                for(int row=1;row<3;row++) for(int col=0;col<3;col++)
-                {
-                    string direction=col==0?"front":col==1?"back":"side";int i=row*3+col;
-                    SaveSingle("Assets/Resources/Sprites/Characters/Walk20261026/"+key+"/walk_"+direction+"_"+(row-1)+".png",frames[i],bounds[i],ppu);
-                }
+                InstallWorld(key,CompanionCohesion20261129Installer.WorldSource(key)??Archive+"/"+key+".png");
                 string portrait="Assets/Resources/UI/DialoguePortraits/"+key+".png";
                 AssetDatabase.ImportAsset(portrait,ImportAssetOptions.ForceSynchronousImport);
                 var portraitImporter=(TextureImporter)AssetImporter.GetAtPath(portrait);
                 portraitImporter.textureType=TextureImporterType.Default;portraitImporter.npotScale=TextureImporterNPOTScale.None;
                 portraitImporter.filterMode=FilterMode.Bilinear;portraitImporter.maxTextureSize=2048;
                 portraitImporter.alphaIsTransparency=true;portraitImporter.mipmapEnabled=false;portraitImporter.textureCompression=TextureImporterCompression.Uncompressed;portraitImporter.SaveAndReimport();
-                foreach(var frame in frames) UnityEngine.Object.DestroyImmediate(frame);
-                UnityEngine.Object.DestroyImmediate(pair);UnityEngine.Object.DestroyImmediate(atlas);
             }
             foreach(string key in new[]{"waiting","storm","ruins","promise"})
             {
@@ -55,6 +31,32 @@ namespace IL6.EditorBuild
                 imp.maxTextureSize=2048;imp.SaveAndReimport();
             }
             AssetDatabase.SaveAssets();AssetDatabase.Refresh();Debug.Log("Companion identity assets installed: 8 roles, 72 world views and 8 portraits; 4 monologue illustrations.");
+        }
+        public static void InstallWorld(string key,string sourcePath)
+        {
+            var atlas=new Texture2D(2,2,TextureFormat.RGBA32,false);
+            if(!atlas.LoadImage(File.ReadAllBytes(sourcePath)))throw new InvalidDataException(key);
+            var frames=WardrobeAtlasFrames.Load(atlas,sourcePath);
+            var bounds=new RectInt[9];int tallest=0;
+            for(int i=0;i<frames.Length;i++){bounds[i]=OpaqueBounds(frames[i]);tallest=Math.Max(tallest,bounds[i].height);}
+            float ppu=tallest*SpriteBank.CompanionScaleForRole(key).y/SpriteBank.CompanionVisualHeightForRole(key);
+            string basePath=key=="aunt"||key=="uncle"||key=="child"?"Assets/Resources/Sprites/Companions/"+key+".png":"Assets/Resources/Sprites/GeneratedStatic20261014/Companions/"+key+".png";
+            SaveSingle(basePath,frames[2],bounds[2],ppu);
+            var pair=new Texture2D(frames[0].width*2,frames[0].height,TextureFormat.RGBA32,false);
+            pair.SetPixels(0,0,frames[0].width,frames[0].height,frames[0].GetPixels());
+            for(int y=0;y<pair.height;y++)for(int x=0;x<frames[0].width;x++)pair.SetPixel(x+frames[0].width,y,frames[1].GetPixel(x,y));
+            pair.Apply();string pairPath="Assets/Resources/Sprites/Characters/Directions20261026/"+key+".png";
+            File.WriteAllBytes(pairPath,pair.EncodeToPNG());AssetDatabase.ImportAsset(pairPath,ImportAssetOptions.ForceSynchronousImport);
+            var imp=(TextureImporter)AssetImporter.GetAtPath(pairPath);Configure(imp,ppu);imp.spriteImportMode=SpriteImportMode.Multiple;
+            imp.spritesheet=new[]{new SpriteMetaData{name="front",rect=new Rect(0,0,frames[0].width,pair.height),alignment=(int)SpriteAlignment.Custom,pivot=new Vector2(.5f,(float)bounds[0].yMin/pair.height)},new SpriteMetaData{name="back",rect=new Rect(frames[0].width,0,frames[0].width,pair.height),alignment=(int)SpriteAlignment.Custom,pivot=new Vector2(.5f,(float)bounds[1].yMin/pair.height)}};
+            imp.SaveAndReimport();
+            for(int row=1;row<3;row++)for(int col=0;col<3;col++)
+            {
+                string direction=col==0?"front":col==1?"back":"side";int i=row*3+col;
+                SaveSingle("Assets/Resources/Sprites/Characters/Walk20261026/"+key+"/walk_"+direction+"_"+(row-1)+".png",frames[i],bounds[i],ppu);
+            }
+            foreach(var frame in frames)UnityEngine.Object.DestroyImmediate(frame);
+            UnityEngine.Object.DestroyImmediate(pair);UnityEngine.Object.DestroyImmediate(atlas);
         }
         private static void Configure(TextureImporter imp,float ppu)
         {

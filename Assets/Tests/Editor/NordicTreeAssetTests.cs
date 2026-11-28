@@ -29,7 +29,7 @@ namespace IL6.Tests
                     int hx=Mathf.FloorToInt(i*1.173f*37.17f),hy=Mathf.FloorToInt(-i*.839f*53.31f);
                     int oldVariant=(int)((uint)(hx*73856093^hy*19349663)%3);
                     Assert.That(tree.transform.localScale.x,Is.EqualTo(oldVariant==1?2.2f:2.15f),"Art diversity preserves each position's original physics scale");
-                    Assert.That(new[] { "spruce", "pine", "birch", "fir", "sparse_spruce", "birch_cluster", "oak", "cedar", "larch" }, Does.Contain(sprite.name));
+                    Assert.That(new[] { "spruce", "pine", "birch", "fir", "sparse_spruce", "birch_cluster", "oak", "cedar", "larch", "cedar_young", "cedar_broad", "cedar_sparse" }, Does.Contain(sprite.name));
                 }
                 finally { Object.DestroyImmediate(tree); }
             }
@@ -37,9 +37,9 @@ namespace IL6.Tests
         }
 
         [Test]
-        public void NineDistinctIllustratedTreesHaveConsistentScaleAndGroundAnchor()
+        public void TwelveDistinctIllustratedTreesHaveConsistentScaleAndGroundAnchor()
         {
-            Assert.That(SpriteBank.TreeVariantCount,Is.EqualTo(9));
+            Assert.That(SpriteBank.TreeVariantCount,Is.EqualTo(12));
             var seen = new System.Collections.Generic.HashSet<Sprite>();
             for (int i = 0; i < SpriteBank.TreeVariantCount; i++)
             {

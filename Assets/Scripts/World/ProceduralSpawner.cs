@@ -19,7 +19,7 @@ namespace IL6
 
         [Header("Spawn probability (per slot)")]
         [Range(0, 1)] public float TreeChance = 0.52f;
-        [Range(0, 1)] public float RockChance = 0.08f;  // 0.15→0.08
+        [Range(0, 1)] public float RockChance = 0.05f;
         [Range(0, 1)] public float DeerChance = 0.035f;
         [Range(0, 1)] public float NpcChance = 0.05f;
         [Range(0, 1)] public float DiscoveryChance = 0.10f;
@@ -360,7 +360,7 @@ namespace IL6
         {
             var go = new GameObject("Rock_proc");
             go.transform.position = new Vector3(x, y, 0);
-            go.transform.localScale = Vector3.one * 1.8f; // Phaser snow_rocks: 97x73@0.78 = ~2.4 Unity units
+            go.transform.localScale = Vector3.one * RockVisualStyle.BaseScale;
 
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sortingOrder = 4;

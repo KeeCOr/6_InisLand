@@ -70,7 +70,7 @@ namespace IL6
             HudText.Label(new Rect(panel.center.x-52,panel.y+150,154,34),$"{wood} / {cost}",centered);
             HudText.Label(new Rect(panel.x+24,panel.y+193,panel.width-48,28),canPay?"한 칸당 목재 1개 · 파괴된 곳도 복구":cost==0?"보수할 울타리가 없습니다":"목재가 부족합니다",new GUIStyle(_labelSubtle){alignment=TextAnchor.MiddleCenter});
             float bw=(panel.width-60)/2;
-            if(UiTheme.Button(new Rect(panel.x+20,panel.yMax-66,bw,44),Application.isMobilePlatform?"다음에":"다음에 · ESC",_btn))DeclineMorningFenceRepair();
+            if(UiTheme.Button(new Rect(panel.x+20,panel.yMax-66,bw,44),Application.isMobilePlatform?"다음에":"다음에 · ESC",_btn,role:UiButtonRole.Secondary))DeclineMorningFenceRepair();
             if(UiTheme.Button(new Rect(panel.x+40+bw,panel.yMax-66,bw,44),Application.isMobilePlatform?"보수하기":"보수하기 · Enter",_btn,canPay && _morningFenceArmed))ConfirmMorningFenceRepair();
         }
     }

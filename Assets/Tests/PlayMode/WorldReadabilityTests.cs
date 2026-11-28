@@ -23,6 +23,7 @@ namespace IL6.Tests
             GameSession.Instance.Cycle.Restore(new DayNightSnapshot{day=1,phase=Phase.Day,elapsedInPhase=0});
             var spawner=Object.FindFirstObjectByType<ProceduralSpawner>();spawner.enabled=false;
             Assert.That(spawner.TreeChance,Is.EqualTo(.52f).Within(.001f));
+            Assert.That(spawner.RockChance,Is.EqualTo(.05f).Within(.001f),"Scene serialization must not retain the old dense rock rate");
             Assert.That(spawner.DeerChance,Is.EqualTo(.035f).Within(.001f));
             Assert.That(spawner.MaxProceduralAnimals,Is.EqualTo(16));
             Assert.That(spawner.NpcChance,Is.EqualTo(.05f).Within(.001f));

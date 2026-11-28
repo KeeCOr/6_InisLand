@@ -8,14 +8,14 @@ namespace IL6
         public readonly float Distance;
         public readonly bool HasHouse;
         public bool Visible=>Distance>=12f;
-        public string Label=>(HasHouse?"집까지 ":"마을까지 ")+Mathf.CeilToInt(Distance/ConstructionPlacement.CellSize)+"칸";
+        public string Label=>HasHouse?"집":"마을";
         public HomeNavigationFrame(Vector2 player,Vector2 destination,bool hasHouse)
         {Destination=destination;Direction=(destination-player).normalized;Distance=Vector2.Distance(player,destination);HasHouse=hasHouse;}
     }
     public static class HomeNavigation
     {
         public const string IconPath="UI/Navigation20261104/home_direction";
-        public static Rect Bounds(float width)=>new Rect(width/2+112,22,164,32);
+        public static Rect Bounds(float width)=>new Rect(width/2+112,22,100,32);
         public static HomeNavigationFrame Resolve(Vector2 player,IEnumerable<Building> buildings)
         {
             Vector2 village=new Vector2(GameConstants.VillageCenterX,GameConstants.VillageCenterY),destination=village;

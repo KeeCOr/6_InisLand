@@ -13,15 +13,16 @@ namespace IL6.Tests
             try {
                 var buildings=new[]{fence,distant,home};var frame=HomeNavigation.Resolve(village+Vector2.right*31,buildings);
                 Assert.That(frame.Destination,Is.EqualTo((Vector2)home.transform.position));Assert.That(frame.HasHouse,Is.True);
+                Assert.That(frame.Label,Is.EqualTo("집"));
                 Assert.That(HomeNavigation.Resolve(village+Vector2.left*31,buildings).Destination,Is.EqualTo(frame.Destination));
                 home.enabled=false;Assert.That(HomeNavigation.Resolve(village,buildings).Destination,Is.EqualTo((Vector2)distant.transform.position));
             } finally {Object.DestroyImmediate(home.gameObject);Object.DestroyImmediate(distant.gameObject);Object.DestroyImmediate(fence.gameObject);}
         }
-        [Test] public void MissingHouseFallsBackToVillageAndUsesClearGridDistance()
+        [Test] public void MissingHouseFallsBackToVillageWithoutDistanceText()
         {
             Vector2 village=new Vector2(GameConstants.VillageCenterX,GameConstants.VillageCenterY);
             var frame=HomeNavigation.Resolve(village+new Vector2(12,5),new Building[0]);
-            Assert.That(frame.Destination,Is.EqualTo(village));Assert.That(frame.HasHouse,Is.False);Assert.That(frame.Label,Is.EqualTo("마을까지 13칸"));
+            Assert.That(frame.Destination,Is.EqualTo(village));Assert.That(frame.HasHouse,Is.False);Assert.That(frame.Label,Is.EqualTo("마을"));
             Assert.That(frame.Direction.x,Is.LessThan(0));Assert.That(frame.Direction.y,Is.LessThan(0));
             Assert.That(frame.Visible,Is.True);Assert.That(HomeNavigation.Resolve(village,new Building[0]).Visible,Is.False);
         }

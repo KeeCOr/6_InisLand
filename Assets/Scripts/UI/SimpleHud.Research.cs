@@ -61,7 +61,7 @@ namespace IL6
             UiTheme.Rect(new Rect(0,0,MobileHudLayout.Width,MobileHudLayout.Height),new Color(0,0,0,.75f));
             var panel=HudLayout.CenterModal(900,620);UiTheme.Panel(panel);
             HudText.Label(new Rect(panel.x+24,panel.y+12,660,30),"마을 연구 · 건물별 업그레이드",_title);
-            if(UiTheme.Button(new Rect(panel.xMax-132,panel.y+10,108,44),"닫기 · ESC",_smallBtn)) {CloseResearchCatalog();return;}
+            if(UiTheme.Button(new Rect(panel.xMax-132,panel.y+10,108,44),"닫기 · ESC",_smallBtn,role:UiButtonRole.Secondary)) {CloseResearchCatalog();return;}
             HudText.Label(new Rect(panel.x+24,panel.y+48,840,22),$"건설 완료한 해당 건물 근처(3.5칸)에서 연구합니다. 각 연구는 최대 {VillageResearch.MaxLevel}단계입니다.",_labelSubtle);
             var session=GameSession.Instance;if(session==null) return;
             int pages=Mathf.CeilToInt((float)VillageResearch.Catalog.Length/ResearchRowsPerPage);
@@ -89,9 +89,9 @@ namespace IL6
                 if(UiTheme.Button(new Rect(panel.x+712,y+8,150,44),button,_smallBtn,enabled)) TryResearch(item.Id);
             }
             float navY=panel.yMax-84;
-            if(UiTheme.Button(new Rect(panel.center.x-184,navY,120,44),"이전",_smallBtn,_researchPage>0)) _researchPage--;
+            if(UiTheme.Button(new Rect(panel.center.x-184,navY,120,44),"이전",_smallBtn,_researchPage>0,UiButtonRole.Secondary)) _researchPage--;
             HudText.Label(new Rect(panel.center.x-56,navY,112,44),$"{_researchPage+1} / {pages}",new GUIStyle(_label){alignment=TextAnchor.MiddleCenter});
-            if(UiTheme.Button(new Rect(panel.center.x+64,navY,120,44),"다음",_smallBtn,_researchPage<pages-1)) _researchPage++;
+            if(UiTheme.Button(new Rect(panel.center.x+64,navY,120,44),"다음",_smallBtn,_researchPage<pages-1,UiButtonRole.Secondary)) _researchPage++;
             HudText.Label(new Rect(panel.x+24,panel.yMax-30,850,24),"완료 단계는 저장됩니다. 추가 연구는 해당 건물 근처에서 진행하세요.",_labelSubtle);
         }
     }

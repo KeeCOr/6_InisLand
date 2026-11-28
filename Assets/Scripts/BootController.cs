@@ -11,6 +11,7 @@ namespace IL6
     public sealed class BootController : MonoBehaviour
     {
         public string OnboardingSceneName = "OnboardingScene";
+        public Texture2D LobbyLogo;
         public static bool SkipLobbyOnce;
         public static bool FreshNpcTutorialOnce;
 
@@ -32,6 +33,7 @@ namespace IL6
             Time.timeScale=1;InputReader.HudBlocked=true;
             var lobby=gameObject.GetComponent<LobbyController>()??gameObject.AddComponent<LobbyController>();
             lobby.GameSceneName=OnboardingSceneName;
+            lobby.Logo=LobbyLogo;
         }
     }
 }

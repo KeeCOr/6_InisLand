@@ -17,7 +17,9 @@ namespace IL6.EditorBuild
             var manifest=JsonUtility.FromJson<Manifest>(File.ReadAllText("Assets/art/generated/characters/actions20261103/generation_manifest.json"));
             foreach(var group in manifest.groups)
             {
-                var imp=(TextureImporter)AssetImporter.GetAtPath(group.path);imp.textureType=TextureImporterType.Sprite;
+                var imp=(TextureImporter)AssetImporter.GetAtPath(group.path);
+                if(imp.userData=="IL6.CompanionCohesion20261129")continue;
+                imp.textureType=TextureImporterType.Sprite;
                 imp.spriteImportMode=SpriteImportMode.Multiple;
                 float sizeCorrection=group.key.StartsWith("hero")?1f:(group.referenceHeight>0?group.referenceHeight:1.2f)/SpriteBank.CompanionVisualHeightForRole(group.key);
                 imp.spritePixelsPerUnit=group.ppu*sizeCorrection;

@@ -9,6 +9,14 @@ namespace IL6.Tests
 {
     public sealed class CampfireMeltTests
     {
+        [Test]
+        public void MaintainedCampfireBoostsDefenseAtNightOnly()
+        {
+            Assert.That(CampfireAura.DefenseMultiplier(true, BuildingKind.Campfire, 75, 100), Is.EqualTo(1.5f));
+            Assert.That(CampfireAura.DefenseMultiplier(true, BuildingKind.Campfire, 74, 100), Is.EqualTo(1f));
+            Assert.That(CampfireAura.DefenseMultiplier(false, BuildingKind.Campfire, 100, 100), Is.EqualTo(1f));
+            Assert.That(CampfireAura.DefenseMultiplier(true, BuildingKind.Brazier, 100, 100), Is.EqualTo(1f));
+        }
         [UnityTest] public IEnumerator WarmCampfireExposesGroundAndCoolingRefreezesWithoutScalingOrLeaking()
         {
             Time.timeScale=1;InputReader.HudBlocked=false;

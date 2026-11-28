@@ -14,7 +14,7 @@ namespace IL6.Tests
         {
             Time.timeScale=1;
             var create=typeof(ProceduralSpawner).GetMethod("CreateTree",BindingFlags.NonPublic|BindingFlags.Static);
-            var required=new HashSet<string>{"oak","cedar","larch"};
+            var required=new HashSet<string>{"oak","cedar","larch","cedar_young","cedar_broad","cedar_sparse"};
             var cleanup=new List<GameObject>();var store=new ResourceStore();
             try
             {
@@ -37,7 +37,7 @@ namespace IL6.Tests
                     Assert.That(drops,Is.EqualTo(1),key+" must produce exactly one real wood pickup");
                     Assert.That(store.Get(ResourceKind.Wood),Is.Zero,"Felling must not bypass pickup/UI flight credit");
                 }
-                Assert.That(required,Is.Empty,"All3 new species must be reachable through the actual procedural factory");
+                Assert.That(required,Is.Empty,"Every cedar variant must spawn through the actual factory and keep real wood drops");
                 yield return null;
             }
             finally {foreach(var go in cleanup)if(go!=null)Object.Destroy(go);Time.timeScale=1;}

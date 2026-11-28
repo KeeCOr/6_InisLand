@@ -31,6 +31,8 @@ namespace IL6
             var old=GUI.color;GUI.color=c;GUI.DrawTexture(r,_disc);GUI.color=old;
         }
         private static Rect Inset(Rect r,float n)=>new Rect(r.x+n,r.y+n,r.width-2*n,r.height-2*n);
+        private static void ClearBackground(GUIStyleState state)
+        {state.background=null;}
         public static void RoundRect(Rect r,float radius,Color color)
         {
             UiTheme.Rect(new Rect(r.x+radius,r.y,r.width-2*radius,r.height),color);
@@ -40,19 +42,29 @@ namespace IL6
             Disc(new Rect(r.x,r.yMax-radius*2,radius*2,radius*2),color);
             Disc(new Rect(r.xMax-radius*2,r.yMax-radius*2,radius*2,radius*2),color);
         }
-        public static bool Pill(Rect r,string label,GUIStyle style,bool enabled)
+        public static bool Pill(Rect r,string label,GUIStyle style,bool enabled,UiButtonRole role=UiButtonRole.Primary)
         {
             bool usable=GUI.enabled && enabled;
             bool hover=r.Contains(MobileHudLayout.GuiPoint(Input.mousePosition));
-            if (!GeneratedUiSkin.Pill(r,usable ? (hover ? new Color(1f,1f,.9f) : Color.white) : new Color(.6f,.65f,.65f,.65f)))
+            bool pressed=usable && hover && Input.GetMouseButton(0);
+            if (!GeneratedButtonSkin.Draw(r,role,usable,hover,pressed)
+                && !GeneratedUiSkin.Pill(r,usable ? (hover ? new Color(1f,1f,.9f) : Color.white) : new Color(.6f,.65f,.65f,.65f)))
             {
                 RoundRect(r,Mathf.Min(8,r.height*.3f),new Color(.64f,.75f,.64f,usable?.8f:.3f));
                 RoundRect(Inset(r,1),Mathf.Min(7,r.height*.3f),usable ? (hover ? new Color(.18f,.42f,.34f,.98f) : new Color(.12f,.26f,.23f,.96f)) : new Color(.13f,.18f,.18f,.8f));
             }
-            var text=new GUIStyle(style){alignment=TextAnchor.MiddleCenter};
-            text.normal.background=null;text.hover.background=null;text.active.background=null;text.focused.background=null;
+            var text=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,
+                font=style.font!=null?style.font:UiTheme.HudFont,fontSize=style.fontSize,
+                fontStyle=style.fontStyle,wordWrap=style.wordWrap,richText=style.richText};
+            text.padding=new RectOffset(0,0,0,0);
+            ClearBackground(text.normal);ClearBackground(text.hover);ClearBackground(text.active);ClearBackground(text.focused);
+            ClearBackground(text.onNormal);ClearBackground(text.onHover);ClearBackground(text.onActive);ClearBackground(text.onFocused);
             text.normal.textColor=usable ? new Color(1,.99f,.9f) : new Color(.57f,.63f,.59f);
-            HudText.Label(r,label,text);
+            float inset=Mathf.Min(12,r.width*.08f);
+            var content=new Rect(r.x+inset,r.y+(pressed?1:0),r.width-inset*2,r.height);
+            if(!text.wordWrap && text.fontSize>10)
+                while(text.fontSize>10 && text.CalcSize(new GUIContent(label)).x>content.width)text.fontSize--;
+            HudText.Label(content,label,text);
             bool pointer=Event.current.type==EventType.MouseUp;
             bool previous=GUI.enabled;GUI.enabled=usable;
             bool clicked=GUI.Button(r,"",GUIStyle.none);GUI.enabled=previous;
@@ -79,8 +91,12 @@ namespace IL6
             float alpha=usable ? 1f : 0.38f;
             float artSize=Mathf.Min(r.width,r.height-24);
             var art=new Rect(r.center.x-artSize/2,r.y,artSize,artSize);
-            if(selected) Disc(new Rect(art.x-3,art.y-3,art.width+6,art.height+6),new Color(tint.r,tint.g,tint.b,.24f));
-            bool generated=GeneratedUiSkin.Atlas(art,(int)glyph,new Color(1,1,1,alpha));
+            bool hover=Contains(r,MobileHudLayout.GuiPoint(Input.mousePosition));
+            bool pressed=usable && hover && Input.GetMouseButton(0);
+            if(selected) GeneratedUiSkin.Atlas(new Rect(art.x-3,art.y-3,art.width+6,art.height+6),11,new Color(1,1,1,alpha));
+            if(pressed)art.y+=1;
+            float light=pressed?.78f:usable && hover?1.1f:1f;
+            bool generated=GeneratedUiSkin.Atlas(art,(int)glyph,new Color(light,light,light,alpha));
             if (!generated)
             {
                 Disc(new Rect(r.x,r.y+3,r.width,r.height),new Color(0.02f,0.05f,0.04f,0.45f));

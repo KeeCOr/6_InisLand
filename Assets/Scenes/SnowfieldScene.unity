@@ -2791,7 +2791,7 @@ MonoBehaviour:
   UnloadRadius: 4
   TreeChance: 0.52
   StarterGroveTrees: 20
-  RockChance: 0.15
+  RockChance: 0.05
   DeerChance: 0.035
   MaxProceduralAnimals: 16
   NpcChance: 0.05

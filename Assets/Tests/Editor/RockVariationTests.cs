@@ -21,7 +21,7 @@ namespace IL6.Tests
                     int v=RockVisualStyle.VariantFor(go.transform.position);variants.Add(v);RockVisualStyle.Apply(sr);
                     Assert.That(sr.sprite,Is.SameAs(RockVisualStyle.SpriteFor(v)));
                     RockVisualStyle.Apply(sr);Assert.That(sr.sprite,Is.SameAs(RockVisualStyle.SpriteFor(v)));
-                    Assert.That(go.transform.localScale,Is.EqualTo(Vector3.one*(1.8f*RockVisualStyle.SizeMultiplierFor(go.transform.position))));Assert.That(collider.radius,Is.EqualTo(.35f));
+                    Assert.That(go.transform.localScale,Is.EqualTo(Vector3.one*(1.2f*RockVisualStyle.SizeMultiplierFor(go.transform.position))));Assert.That(collider.radius,Is.EqualTo(.35f));
                 }
                 Assert.That(variants.Count,Is.EqualTo(10));
             }

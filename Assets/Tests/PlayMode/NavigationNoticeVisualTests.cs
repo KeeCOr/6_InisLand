@@ -12,7 +12,9 @@ namespace IL6.Tests
         [UnityTest] public IEnumerator CaptureGroupedThreatsAndHomeDirectionsWithoutClipping()
         {
             if(Application.isBatchMode)Assert.Ignore("Requires interactive Game View");
+            Assert.That(System.Environment.GetEnvironmentVariable("IL6_TEST_SAVE_DIRECTORY"),Is.Not.Null.And.Not.Empty);
 #if UNITY_EDITOR
+            float volume=AudioListener.volume;AudioListener.volume=0;
             var type=System.Type.GetType("UnityEditor.GameView,UnityEditor");var view=(UnityEditor.EditorWindow)ScriptableObject.CreateInstance(type);
             view.position=new Rect(40,40,1280,742);view.ShowUtility();type.GetProperty("selectedSizeIndex",BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic).SetValue(view,0);
             float original=HudViewSettings.UiScale;bool hadUi=PlayerPrefs.HasKey("IL6.UiScale");
@@ -37,9 +39,10 @@ namespace IL6.Tests
                 }
                 yield return new WaitForSecondsRealtime(4.2f);
                 Assert.That(ThreatNavigation.Collect(Camera.main,hud.Player.transform.position,buildings,new[]{ally},Time.time,false).Visible,Is.False);
+                Assert.That(AudioListener.volume,Is.Zero);
                 yield return SceneManager.LoadSceneAsync("BootScene");
             }
-            finally{HudViewSettings.UiScale=original;if(!hadUi)PlayerPrefs.DeleteKey("IL6.UiScale");PlayerPrefs.Save();view.Close();}
+            finally{HudViewSettings.UiScale=original;if(!hadUi)PlayerPrefs.DeleteKey("IL6.UiScale");PlayerPrefs.Save();view.Close();Music.Stop();foreach(var source in Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None))source.Stop();AudioListener.volume=volume;}
 #endif
         }
     }

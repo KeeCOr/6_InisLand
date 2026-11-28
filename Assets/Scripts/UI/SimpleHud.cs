@@ -868,6 +868,8 @@ namespace IL6
             int healAmount = Mathf.Max(1, best.MaxHp / 5);
             bool canAfford = session.Resources.Get(ResourceKind.Wood) >= Cost;
             string label = canAfford ? $"수리 +{healAmount} HP (목재 {Cost})" : "수리: 목재 부족";
+            if (best.Kind == BuildingKind.Campfire)
+                label += $" · HP {CampfireAura.PreparedHpPercent}% 이상이면 야간 화력 +50%";
             actions.Add(new ContextAction(20, label, canAfford, () =>
             {
                 if (!ManualWorldInteraction.CanRepair(Player) || best==null) return;

@@ -1,0 +1,50 @@
+{
+  "source_tool": "built-in image_gen",
+  "source_file": "exec-cdf2f533-4cd3-4e2d-94f1-fd1ee887d7fd.png",
+  "intent": "Original painted Nordic leather and brushed metal button plates, primary pine teal/brass, secondary slate/steel, destructive oxblood/copper. Three blank alpha sprites; no text or symbols; preserve large clean label centers.",
+  "processing": "Mechanical alpha-bounded extraction of the three rows only; no painting or recoloring.",
+  "sprites": [
+    {
+      "role": "primary",
+      "source_crop": [
+        48,
+        49,
+        1487,
+        317
+      ],
+      "size": [
+        1439,
+        268
+      ],
+      "sha256": "b03d29791cb93b2c11e6b291a3a1c7bf81d5e85f160e4e88a70d95b6da475d3d"
+    },
+    {
+      "role": "secondary",
+      "source_crop": [
+        48,
+        378,
+        1487,
+        645
+      ],
+      "size": [
+        1439,
+        267
+      ],
+      "sha256": "cb5780467e337828472cc923cc447a1f5f7795a1a1b788dcecc5b1d09f155531"
+    },
+    {
+      "role": "destructive",
+      "source_crop": [
+        48,
+        707,
+        1487,
+        975
+      ],
+      "size": [
+        1439,
+        268
+      ],
+      "sha256": "07f661321efdc30668446cf419e4131b9590b3a35ce459dfc436a8c1a68860f2"
+    }
+  ]
+}

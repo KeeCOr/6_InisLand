@@ -11,7 +11,7 @@ namespace IL6
             if(_buildCatalogOpen) return;
             var r=BuildPlacementControlsRect;
             if(UiTheme.Button(new Rect(r.x,r.y,164,48),"건물 목록",_btn)) {_pendingBuildKind=null;_buildCatalogOpen=true;}
-            if(UiTheme.Button(new Rect(r.x+176,r.y,164,48),"건설 종료",_btn)) CloseBuildCatalog();
+            if(UiTheme.Button(new Rect(r.x+176,r.y,164,48),"건설 종료",_btn,role:UiButtonRole.Secondary)) CloseBuildCatalog();
         }
         private bool _buildPaused;
         private bool _buildRepairMode;

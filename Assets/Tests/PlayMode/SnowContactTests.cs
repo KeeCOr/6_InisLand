@@ -10,6 +10,7 @@ namespace IL6.Tests
         {
             var rock=new GameObject("Snow contact test");rock.transform.position=Vector3.one*5000;rock.transform.localScale=Vector3.one*1.8f;
             var body=rock.AddComponent<SpriteRenderer>();body.sprite=SpriteBank.SnowRock();
+            RockVisualStyle.Apply(body);var expectedScale=rock.transform.localScale;
             var col=rock.AddComponent<CircleCollider2D>();col.radius=.35f;
             var resource=rock.AddComponent<Gatherable>();resource.YieldKind=ResourceKind.Stone;
             yield return null;yield return null;
@@ -17,7 +18,7 @@ namespace IL6.Tests
             var pad=contact.Decal;Assert.That(pad,Is.Not.Null);Assert.That(pad.transform.parent,Is.Null);
             Assert.That(pad.sortingOrder,Is.GreaterThan(-10000).And.LessThan(-9500));
             Assert.That(pad.GetComponent<Collider2D>(),Is.Null);
-            Assert.That(rock.transform.localScale,Is.EqualTo(Vector3.one*1.8f));Assert.That(col.radius,Is.EqualTo(.35f));
+            Assert.That(rock.transform.localScale,Is.EqualTo(expectedScale));Assert.That(col.radius,Is.EqualTo(.35f));
             rock.transform.position+=Vector3.right*2;yield return null;
             Assert.That(pad.transform.position.x,Is.EqualTo(rock.transform.position.x));
             body.enabled=false;yield return null;Assert.That(pad.enabled,Is.False);

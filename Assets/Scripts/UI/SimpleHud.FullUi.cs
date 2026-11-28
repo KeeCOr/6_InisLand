@@ -74,7 +74,7 @@ namespace IL6
             if(UiTheme.Button(HudLayout.CatalogCard(kinds.Length),"수리 모드\n이동 · Space 수리",new GUIStyle(_btn){fontSize=14,wordWrap=true})) EnterBuildRepairMode();
             var hint=new GUIStyle(_labelSubtle){fontSize=13};
             HudText.Label(new Rect(panel.x+18,panel.yMax-48,480,24),$"보유 목재 {session.Resources.Get(ResourceKind.Wood):N0} · 석재 {session.Resources.Get(ResourceKind.Stone):N0}  | 선택 후 땅을 눌러 배치",hint);
-            if(UiTheme.Button(new Rect(panel.xMax-180,panel.yMax-54,160,44),"닫기 · ESC",_btn)) CloseBuildCatalog();
+            if(UiTheme.Button(new Rect(panel.xMax-180,panel.yMax-54,160,44),"닫기 · ESC",_btn,role:UiButtonRole.Secondary)) CloseBuildCatalog();
         }
 
         private void DrawWaveStanceBar()

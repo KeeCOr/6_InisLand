@@ -48,7 +48,7 @@ TextureImporter:
   spriteMeshType: 1
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 298.85364
+  spritePixelsToUnits: 296.21848
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
@@ -114,11 +114,11 @@ TextureImporter:
       rect:
         serializedVersion: 2
         x: 0
-        y: 1067
-        width: 328
-        height: 533
+        y: 880
+        width: 440
+        height: 440
       alignment: 9
-      pivot: {x: 0.5, y: 0.08442777}
+      pivot: {x: 0.5, y: 0.018181818}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       physicsShape: []
@@ -134,12 +134,12 @@ TextureImporter:
       name: attack_side_Loop
       rect:
         serializedVersion: 2
-        x: 328
-        y: 1067
-        width: 327
-        height: 533
+        x: 440
+        y: 880
+        width: 440
+        height: 440
       alignment: 9
-      pivot: {x: 0.5, y: 0.08442777}
+      pivot: {x: 0.5, y: 0.018181818}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       physicsShape: []
@@ -155,12 +155,12 @@ TextureImporter:
       name: attack_side_End
       rect:
         serializedVersion: 2
-        x: 655
-        y: 1067
-        width: 328
-        height: 533
+        x: 880
+        y: 880
+        width: 440
+        height: 440
       alignment: 9
-      pivot: {x: 0.5, y: 0.08442777}
+      pivot: {x: 0.5, y: 0.018181818}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       physicsShape: []
@@ -177,11 +177,11 @@ TextureImporter:
       rect:
         serializedVersion: 2
         x: 0
-        y: 533
-        width: 328
-        height: 534
+        y: 440
+        width: 440
+        height: 440
       alignment: 9
-      pivot: {x: 0.5, y: 0.11610487}
+      pivot: {x: 0.5, y: 0.018181818}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       physicsShape: []
@@ -197,12 +197,12 @@ TextureImporter:
       name: attack_front_Loop
       rect:
         serializedVersion: 2
-        x: 328
-        y: 533
-        width: 327
-        height: 534
+        x: 440
+        y: 440
+        width: 440
+        height: 440
       alignment: 9
-      pivot: {x: 0.5, y: 0.11797753}
+      pivot: {x: 0.5, y: 0.018181818}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       physicsShape: []
@@ -218,12 +218,12 @@ TextureImporter:
       name: attack_front_End
       rect:
         serializedVersion: 2
-        x: 655
-        y: 533
-        width: 328
-        height: 534
+        x: 880
+        y: 440
+        width: 440
+        height: 440
       alignment: 9
-      pivot: {x: 0.5, y: 0.11610487}
+      pivot: {x: 0.5, y: 0.018181818}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       physicsShape: []
@@ -241,10 +241,10 @@ TextureImporter:
         serializedVersion: 2
         x: 0
         y: 0
-        width: 328
-        height: 533
+        width: 440
+        height: 440
       alignment: 9
-      pivot: {x: 0.5, y: 0.13508444}
+      pivot: {x: 0.5, y: 0.018181818}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       physicsShape: []
@@ -260,12 +260,12 @@ TextureImporter:
       name: attack_back_Loop
       rect:
         serializedVersion: 2
-        x: 328
+        x: 440
         y: 0
-        width: 327
-        height: 533
+        width: 440
+        height: 440
       alignment: 9
-      pivot: {x: 0.5, y: 0.1369606}
+      pivot: {x: 0.5, y: 0.018181818}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       physicsShape: []
@@ -281,12 +281,12 @@ TextureImporter:
       name: attack_back_End
       rect:
         serializedVersion: 2
-        x: 655
+        x: 880
         y: 0
-        width: 328
-        height: 533
+        width: 440
+        height: 440
       alignment: 9
-      pivot: {x: 0.5, y: 0.13508444}
+      pivot: {x: 0.5, y: 0.018181818}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       physicsShape: []
@@ -320,6 +320,6 @@ TextureImporter:
       attack_side_Start: -1464877586741616177
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
-  userData: 
+  userData: IL6.CompanionCohesion20261129
   assetBundleName: 
   assetBundleVariant: 

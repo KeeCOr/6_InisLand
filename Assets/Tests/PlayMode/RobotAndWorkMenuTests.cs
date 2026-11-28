@@ -14,7 +14,7 @@ namespace IL6.Tests
         {
             Time.timeScale=1;InputReader.HudBlocked=false;
             yield return SceneManager.LoadSceneAsync("BootScene");yield return null;
-            yield return SceneManager.LoadSceneAsync("SnowfieldScene");yield return new WaitForSeconds(2);
+            yield return SceneManager.LoadSceneAsync("SnowfieldScene");yield return new WaitForSecondsRealtime(2);
             var hud=Object.FindFirstObjectByType<SimpleHud>();typeof(SimpleHud).GetMethod("PrepareHudPreview",Flags).Invoke(hud,null);
             hud.Player.transform.position=new Vector3(1000,1000,0);
         }
@@ -45,12 +45,12 @@ namespace IL6.Tests
             Assert.That((bool)use.Invoke(hud,new object[]{upgrade}),Is.False,"A row can only execute once after closing");
             Object.Destroy(house.gameObject);yield return SceneManager.LoadSceneAsync("BootScene");
         }
-        [UnityTest] public IEnumerator ResourceDetailsDoNotLeaveCompanionButtonsActiveBehindThem()
+        [UnityTest] public IEnumerator ResourceDetailsPanelOwnsTheCoveredCompanionArea()
         {
             yield return Ready();var hud=Object.FindFirstObjectByType<SimpleHud>();
             typeof(SimpleHud).GetField("_resourceDetailsOpen",Flags).SetValue(hud,true);
             var hiddenEdge=new Vector2(MobileHudLayout.CompanionSummary(false).x+2,MobileHudLayout.CompanionSummary(false).y+8);
-            Assert.That((bool)typeof(SimpleHud).GetMethod("IsHudPoint",Flags).Invoke(hud,new object[]{hiddenEdge}),Is.False,"Hidden companion controls must not intercept input");
+            Assert.That((bool)typeof(SimpleHud).GetMethod("IsHudPoint",Flags).Invoke(hud,new object[]{hiddenEdge}),Is.True,"The visible left resource panel covers this area and must intercept world input");
             yield return SceneManager.LoadSceneAsync("BootScene");
         }
     }

@@ -78,7 +78,7 @@ namespace IL6.EditorBuild
             var sessionGo = new GameObject("GameSession");
             sessionGo.AddComponent<GameSession>();
             var bootGo = new GameObject("BootController");
-            bootGo.AddComponent<BootController>();
+            bootGo.AddComponent<BootController>().LobbyLogo=AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/art/generated/logos/inis-land-logo.png");
             EditorSceneManager.SaveScene(scene, BootScenePath);
             Debug.Log($"[ProjectSetup] BootScene → {BootScenePath}");
         }

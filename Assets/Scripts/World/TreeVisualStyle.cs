@@ -18,7 +18,8 @@ namespace IL6
             float sourceHeight=source.name=="pine"?1.35f:source.name=="birch"?1.6f:1.5f;
             float worldHeight=source.name switch
             {"pine"=>3.10f,"birch"=>3.35f,"fir"=>3.45f,"sparse_spruce"=>3.10f,"birch_cluster"=>3.35f,
-                "oak"=>3.35f,"cedar"=>3.50f,"larch"=>3.40f,_=>3.225f};
+                "oak"=>3.35f,"cedar"=>3.50f,"larch"=>3.40f,
+                "cedar_young"=>2.85f,"cedar_broad"=>3.65f,"cedar_sparse"=>3.35f,_=>3.225f};
             float ppu=source.pixelsPerUnit*sourceHeight*rootScale/worldHeight;
             var key=(source,ppu);
             if(!SizedSprites.TryGetValue(key,out var sprite) || sprite==null)

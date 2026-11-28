@@ -10,14 +10,14 @@ namespace IL6.Tests
             Assert.That(sprites,Is.Not.Empty);
             Assert.That(headPixels/sprites[0].pixelsPerUnit,Is.EqualTo(.4f).Within(.03f));
         }
-        // Reviewed side-idle silhouette spans in the head_proportion_manifest source set.
+        // Reviewed side-idle silhouette spans recorded in art-source/characters/cohesion20261129/manifest.json.
         // Include the cap/hood/fur down to the covered neck, but exclude hanging braids.
         // Pixel spans must be remeasured when source resolution changes; the world-size
         // target/tolerance stays fixed so higher-density art cannot silently enlarge heads.
-        [TestCase("Hunter",166f)][TestCase("Warrior",120f)]
-        [TestCase("Farmer",146f)][TestCase("Cook",130f)]
-        [TestCase("Healer",144f)][TestCase("Aunt",146f)]
-        [TestCase("Uncle",136f)][TestCase("Child",161f)]
+        [TestCase("Hunter",199f)][TestCase("Warrior",185f)]
+        [TestCase("Farmer",201f)][TestCase("Cook",203f)]
+        [TestCase("Healer",205f)][TestCase("Aunt",194f)]
+        [TestCase("Uncle",194f)][TestCase("Child",195f)]
         public void CompanionHeadMatchesHeroReference(string role,float headPixels)
         {
             var sprite=SpriteBank.CompanionSpriteForRole(role);

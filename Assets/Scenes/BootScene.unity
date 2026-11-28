@@ -196,6 +196,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   OnboardingSceneName: OnboardingScene
+  LobbyLogo: {fileID: 2800000, guid: 34de0192f04b2684f9970e5cfb4d081a, type: 3}
 --- !u!4 &180227335
 Transform:
   m_ObjectHideFlags: 0

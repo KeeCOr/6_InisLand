@@ -18,7 +18,7 @@ namespace IL6.Tests
         {
             Time.timeScale=1;InputReader.HudBlocked=false;
             yield return SceneManager.LoadSceneAsync("BootScene");yield return null;
-            yield return SceneManager.LoadSceneAsync("SnowfieldScene");yield return new WaitForSeconds(1);
+            yield return SceneManager.LoadSceneAsync("SnowfieldScene");yield return new WaitForSecondsRealtime(1);
             var hud=Object.FindFirstObjectByType<SimpleHud>();var flags=BindingFlags.Instance|BindingFlags.NonPublic;
             typeof(SimpleHud).GetMethod("PrepareHudPreview",flags).Invoke(hud,null);
             var toggle=typeof(SimpleHud).GetMethod("ToggleMenu",flags);

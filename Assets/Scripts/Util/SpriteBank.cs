@@ -299,10 +299,13 @@ namespace IL6
                 case 5: return Load("Props/NordicTrees20261102/birch_cluster");
                 case 6: return Load("Props/NordicTrees20261102/oak");
                 case 7: return Load("Props/NordicTrees20261102/cedar");
-                default: return Load("Props/NordicTrees20261102/larch");
+                case 8: return Load("Props/NordicTrees20261102/larch");
+                case 9: return Load("Props/NordicTrees20261102/cedar_young");
+                case 10: return Load("Props/NordicTrees20261102/cedar_broad");
+                default: return Load("Props/NordicTrees20261102/cedar_sparse");
             }
         }
-        public const int TreeVariantCount = 9;
+        public const int TreeVariantCount = 12;
 
         public static Sprite SnowRocks() => LoadSpriteOrUi("Props/snow_rocks", "hud/hud-stone");
 

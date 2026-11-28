@@ -18,6 +18,13 @@ namespace IL6
         public float Fuel = 100f;
         public float BurnRatePerSec = 1f;
         public bool IsActive => Fuel > 0f;
+        public const int PreparedHpPercent = 75;
+
+        public static float DefenseMultiplier(bool isNight, BuildingKind kind, int currentHp, int maxHp)
+        {
+            return isNight && kind == BuildingKind.Campfire && maxHp > 0
+                && currentHp >= maxHp * (PreparedHpPercent / 100f) ? 1.5f : 1f;
+        }
 
         // ── 시야 반경 (VisionMask 에서 밝은 원으로 표시) ──────────────────
         /// <summary>기본 시야 반경 (유닛). HP에 따라 동적으로 축소됨.</summary>
@@ -184,7 +191,10 @@ namespace IL6
             // ── 좀비 대미지 틱 ─────────────────────────────────────────────
             _tickAccum += Time.deltaTime;
             if (_tickAccum < TickInterval) return;
-            float dmgThisTick = DamagePerSecond * _tickAccum;
+            float defenseMultiplier = building == null
+                ? 1f
+                : DefenseMultiplier(isNight, building.Kind, building.CurrentHp, building.MaxHp);
+            float dmgThisTick = DamagePerSecond * defenseMultiplier * _tickAccum;
             int rounded = Mathf.Max(1, Mathf.RoundToInt(dmgThisTick));
             _tickAccum = 0f;
 

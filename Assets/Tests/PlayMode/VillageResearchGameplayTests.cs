@@ -13,7 +13,7 @@ namespace IL6.Tests
         [UnityTest] public IEnumerator BuildingResearchAppliesEffectsAndRestoresPauseAndSave()
         {
             Time.timeScale=1;yield return SceneManager.LoadSceneAsync("BootScene");yield return null;yield return null;
-            yield return SceneManager.LoadSceneAsync("SnowfieldScene");yield return new WaitForSeconds(2);
+            yield return SceneManager.LoadSceneAsync("SnowfieldScene");yield return new WaitForSecondsRealtime(2);
             var hud=Object.FindFirstObjectByType<SimpleHud>();
             typeof(SimpleHud).GetMethod("PrepareHudPreview",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(hud,null);
             hud.Player.transform.position=new Vector3(1000,1000,0);
