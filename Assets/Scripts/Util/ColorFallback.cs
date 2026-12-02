@@ -11,6 +11,7 @@ namespace IL6
     [RequireComponent(typeof(SpriteRenderer))]
     public sealed class ColorFallback : MonoBehaviour
     {
+        private static readonly System.Collections.Generic.Dictionary<(int,FallbackShape,int,Color),Sprite> SharedShapes=new();
         public Color Tint = Color.white;
         public FallbackShape Shape = FallbackShape.Circle;
         [Tooltip("레거시 호환: true=원, false=사각형. Shape 필드가 Circle 이면 이 값 사용")]
@@ -63,6 +64,9 @@ namespace IL6
 
             var shape = Shape;
             if (shape == FallbackShape.Circle && !Circle) shape = FallbackShape.Square;
+            var key=(PixelSize,shape,OutlineWidth,OutlineWidth>0?OutlineColor:Color.clear);
+            if(SharedShapes.TryGetValue(key,out var shared) && shared!=null && shared.texture!=null)
+            {sr.sprite=shared;sr.color=Tint;return;}
 
             var tex = new Texture2D(PixelSize, PixelSize, TextureFormat.RGBA32, false)
             {
@@ -101,6 +105,9 @@ namespace IL6
                 new Rect(0, 0, PixelSize, PixelSize),
                 new Vector2(0.5f, 0.5f),
                 PixelSize);
+            tex.name="Shared fallback "+PixelSize+" "+shape;
+            sr.sprite.name=tex.name;
+            SharedShapes[key]=sr.sprite;
             sr.color = Tint;
         }
 

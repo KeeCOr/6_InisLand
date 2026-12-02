@@ -20,6 +20,7 @@ namespace IL6
 
         private void Awake()
         {
+            if (GetComponent<PlayerController>() != null) { enabled=false; return; }
             _rb = GetComponent<Rigidbody2D>();
             _rb.gravityScale = 0f;
             _rb.freezeRotation = true;

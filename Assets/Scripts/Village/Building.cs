@@ -29,6 +29,12 @@ namespace IL6
     public sealed class Building : MonoBehaviour
     {
         public BuildingKind Kind;
+        public string SaveId;
+        public void EnsureSaveId(){if(string.IsNullOrEmpty(SaveId))SaveId=System.Guid.NewGuid().ToString("N");}
+        public void RestoreSave(int level,int hp,int maxHp)
+        {
+            Level=Mathf.Max(1,level);MaxHp=Mathf.Max(1,maxHp);CurrentHp=Mathf.Clamp(hp,1,MaxHp);ApplyLevelEffects();
+        }
         public int Level { get; private set; } = 1;
         public int CurrentHp { get; private set; }
         public int MaxHp { get; private set; }
@@ -42,14 +48,17 @@ namespace IL6
 
         private void Start()
         {
+            YSort.Ensure(gameObject);
             _started = true;
             if (MaxHp <= 0) RecalculateStats(true);
+            if (Kind == BuildingKind.Fence && CurrentHp > 0) FenceWreckage.ClearAt(transform.position);
             EnsureHpBar();
             _unsubDawn = EventBus.Instance.Subscribe<DawnStartedPayload>(_ => DawnRepair());
         }
 
         public void Initialize(BuildingKind kind)
         {
+            YSort.Ensure(gameObject);
             Kind = kind;
             Level = Mathf.Max(1, Level);
             RecalculateStats(true);
@@ -64,12 +73,12 @@ namespace IL6
 
         public bool CanUpgrade(ResourceStore store)
         {
-            return Level < BuildingUpgradeRules.MaxLevel && NextUpgradeCost().CanPay(store);
+            return Kind != BuildingKind.Fence && Level < BuildingUpgradeRules.MaxLevel && NextUpgradeCost().CanPay(store);
         }
 
         public bool TryUpgrade(ResourceStore store)
         {
-            if (Level >= BuildingUpgradeRules.MaxLevel) return false;
+            if (Kind == BuildingKind.Fence || Level >= BuildingUpgradeRules.MaxLevel) return false;
             var cost = NextUpgradeCost();
             if (!cost.Pay(store)) return false;
 
@@ -102,19 +111,34 @@ namespace IL6
             float growth = 1f + Mathf.Min(existingCore * 0.12f, 2f);
             float levelMul = 1f + 0.35f * (Level - 1);
             int oldMax = MaxHp;
-            MaxHp = Mathf.RoundToInt(baseHp * growth * levelMul);
+            // Fence durability is controlled by the carpenter research, not unrelated building counts.
+            MaxHp = Kind == BuildingKind.Fence ? baseHp : Mathf.RoundToInt(baseHp * growth * levelMul);
             CurrentHp = fullHeal ? MaxHp : Mathf.Min(MaxHp, CurrentHp + Mathf.Max(0, MaxHp - oldMax));
         }
 
         public float LastDamagedAt { get; private set; } = -100f;
+        public float LastAttackedAt {get;private set;}=-100f;
 
         public void TakeDamage(int amount)
         {
+            ApplyDamage(amount,true);
+        }
+
+        public void ConsumeFuelHp(int amount)
+        {
+            ApplyDamage(amount,false);
+        }
+
+        private void ApplyDamage(int amount,bool showHit)
+        {
+            if(amount<=0 || CurrentHp<=0)return;
             CurrentHp = Mathf.Max(0, CurrentHp - amount);
             LastDamagedAt = Time.time;
-            GameFeel.HitFlash(this, GetComponent<SpriteRenderer>());
+            if(showHit)LastAttackedAt=Time.time;
+            if(showHit)GameFeel.HitFlash(this, GetComponent<SpriteRenderer>());
             if (CurrentHp <= 0)
             {
+                if(Kind==BuildingKind.Fence)FenceWreckage.Spawn(this);
                 Grid?.Remove(Eid);
                 ExposeHosted();
                 EventBus.Instance.Emit(new BuildingDestroyedPayload(Eid, Kind.ToString().ToLower()));
@@ -133,6 +157,7 @@ namespace IL6
 
         private void DawnRepair()
         {
+            if (Kind == BuildingKind.Fence) return;
             if (CurrentHp <= 0) return;
             int heal = Mathf.Max(1, MaxHp / 4);
             int before = CurrentHp;

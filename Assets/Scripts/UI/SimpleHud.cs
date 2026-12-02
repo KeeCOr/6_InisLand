@@ -7,7 +7,7 @@ namespace IL6
     /// IMGUI 기반 HUD. UiTheme 헬퍼로 패널/바/아이콘/버튼 일관 스타일 적용.
     /// 좌측: 플레이어 + 무기 + 빌드. 우측: 자원 + 사이클. 월드: 채집/수확/배치/영입.
     /// </summary>
-    public sealed class SimpleHud : MonoBehaviour
+    public sealed partial class SimpleHud : MonoBehaviour
     {
         public PlayerController Player;
         public GatherController Gather;
@@ -17,7 +17,6 @@ namespace IL6
 
         private System.Collections.Generic.List<RuneKind> _runeOffer;
         private readonly System.Collections.Generic.Dictionary<RuneKind, Texture2D> _runeIconCache = new();
-        private readonly System.Collections.Generic.Dictionary<string, Texture2D> _portraitCache = new();
         private readonly System.Collections.Generic.Dictionary<string, Texture2D> _hudIconCache = new();
 
         // P1-4: 마스터 시너지 토스트
@@ -28,17 +27,13 @@ namespace IL6
         private int _nightSummaryDay;
 
         private GUIStyle _label, _labelSubtle, _title, _section, _weapon, _bigDeath, _btn, _smallBtn;
-        private string _recruitCutName = "";
-        private string _recruitCutRole = "";
-        private string _recruitCutDialog = "";
-        private Texture2D _recruitCutPortrait;
-        private float _recruitCutLeft;
         private float _recruitCutPrevTimeScale = 1f;
         private bool _recruitCutPaused;
 
         // 장비 모드: 근접 / 원거리 / 건축. BuildHotbar 는 건축에서만, 무기는 모드 따라 자동 전환.
         public enum HudMode { Melee, Ranged, Build }
         private HudMode _hudMode = HudMode.Melee;
+        private int _previousCombatWeaponIndex;
 
         private readonly struct ContextAction
         {
@@ -63,32 +58,58 @@ namespace IL6
 
         private void SetHudMode(HudMode m)
         {
+            if (Player != null && Player.IsDead) return;
+            if (m == HudMode.Build && _hudMode != HudMode.Build && Attacker != null && !Attacker.IsConstructionHammer)
+                _previousCombatWeaponIndex = Attacker.WeaponIndex == 1 ? 1 : 0;
+            _buildRepairMode = false;
             _hudMode = m;
+            _buildCatalogOpen = m == HudMode.Build;
+            _pendingBuildKind = null;
+            if (m == HudMode.Build) BeginBuildPause();
+            else ReleaseBuildPause();
             if (Attacker != null)
             {
                 if (m == HudMode.Melee) Attacker.SwitchToWeapon(0);
                 else if (m == HudMode.Ranged) Attacker.SwitchToWeapon(1);
-                // Build 모드는 무기 변경 안 함 — 직전 무기 유지
+                else if (m == HudMode.Build) Attacker.SwitchToWeapon(2);
             }
         }
 
         private void OnGUI()
         {
+            var oldMatrix = GUI.matrix;
+            int oldDepth = GUI.depth;
+            var oldFont = GUI.skin.font;
+            GUI.skin.font = UiTheme.HudFont;
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, Vector3.one * MobileHudLayout.Scale);
+            try
+            {
             EnsureStyles();
-            DrawStatCard();        // 상단 좌측: HP/XP/모드 탭/무기
-            DrawResourceBar();     // 상단 우측: 자원 세로 카드
+            if (UpdateDeathScreenState()) { GUI.depth=-1000; DrawDeathOverlay(); return; }
+            if (VillageReturnVisible) { DrawNightIntroFade(); return; }
+            if (Progression != null && Progression.LevelUpPending) { GUI.depth=-900; DrawRuneModal(); return; }
+            if (_recruitCutPaused) { DrawRecruitConversation(); return; }
+            if(TutorialDialogueBlocking) {DrawTutorialOverlay();return;}
+            if(_morningFenceOpen) {DrawMorningFenceRepair();return;}
+            if (_researchOpen) { DrawResearchCatalog(); return; }
+            if (_workMenuOpen) { DrawNearbyWorkMenu(); return; }
+            if (_paused) { DrawPauseMenu(); return; }
+            if (_buildPaused && Event.current.type==EventType.KeyDown && Event.current.keyCode==KeyCode.Escape)
+            { CloseBuildCatalog(); Event.current.Use(); }
+            if (BuildUiAvailable && Event.current.type==EventType.KeyDown
+                && (Event.current.keyCode==KeyCode.Alpha1 || Event.current.keyCode==KeyCode.Alpha2 || Event.current.keyCode==KeyCode.Keypad1 || Event.current.keyCode==KeyCode.Keypad2))
+            { SetHudMode(Event.current.keyCode==KeyCode.Alpha1 || Event.current.keyCode==KeyCode.Keypad1 ? HudMode.Melee : HudMode.Ranged); Event.current.Use(); }
+            if (_buildPaused)
+            {
+                DrawBuildHotbar();DrawPlacementPreview();DrawBuildPlacementControls();HandlePlacementInput();return;
+            }
+            DrawStatCard();        // 좌측 상단: 레벨/HP
+            DrawResourceBar();     // 우측 상단: 자원 2열
+            DrawExperienceBar();   // 자원 바로 아래: 경험치
             DrawWaveStanceBar();   // 하단 좌측: 동료 스탠스 + 웨이브 정보
-            if (_hudMode == HudMode.Build) DrawBuildHotbar(); // 건축 모드에서만
-            DrawSfxCorner();       // 하단 우측: 볼륨 슬라이더 (항상)
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            DrawDebugButtons();    // 디버그 버튼 (에디터/개발 빌드만)
-#endif
-            DrawWorldChopButton();
-            DrawWorldRepairButton();
-            DrawWorldRefuelButton();
-            DrawWorldFarmButtons();
-            DrawRecruitDialog();
-            DrawRecruitCutscene();
+            DrawMobileControls();       // 하단 우측: 볼륨 슬라이더 (항상)
+            DrawContextActionPanel();
+            if (_hudMode == HudMode.Build) DrawBuildHotbar();
             DrawRuneModal();
             DrawPhaseBanner();
             DrawBossWarning();
@@ -97,17 +118,23 @@ namespace IL6
             DrawHomeCompass();
             DrawThreatCompass();   // 공격받는 건물/동료 방향 화살표
             DrawPhaseClock();      // 상단 중앙
+            DrawSunsetWarning();
             // ControlsHint 제거 — 모드 탭과 튜토리얼이 키 안내 대신함
             DrawTutorialOverlay();
+            HandlePlacementInput();
             DrawPauseMenu();
-            DrawDeathOverlay();
             DrawDamageFlash();
             DrawNightIntroFade();
             DrawDawnFlare();
             DrawNightSummary();    // P2-6: 밤 결산 패널 (새벽 4초간)
             DrawSynergyToast();    // P1-4: 원소 마스터 시너지 토스트
             DrawPlacementPreview();
-            HandlePlacementInput();
+            DrawGatheringState();
+            DrawResourceDetails();
+            if(!ControlsBlocked) WoodPickup.DrawHud();
+            DrawResearchCatalog();
+            }
+            finally { GUI.matrix = oldMatrix; GUI.skin.font = oldFont; GUI.depth=oldDepth; }
         }
 
         // ====================================================================
@@ -115,43 +142,39 @@ namespace IL6
         // ====================================================================
         private void DrawPlacementPreview()
         {
-            if (_pendingBuildKind == null) return;
-            var cam = Camera.main;
-            if (cam == null) return;
-            Vector3 wp = MouseWorldPos(cam);
+            DrawConstructionPlacementPreview();
+        }
 
-            // 화면 가운데 안내 텍스트
-            var bannerStyle = new GUIStyle(GUI.skin.label) {
-                fontSize = 15, fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = UiTheme.TextGold }
-            };
-            string label = $"📍 {_pendingBuildKind} — 땅을 클릭해 배치 (우클릭/ESC 취소)";
-            UiTheme.Rect(new Rect(0, 100, Screen.width, 36), new Color(0.05f, 0.07f, 0.12f, 0.85f));
-            GUI.Label(new Rect(0, 105, Screen.width, 26), label, bannerStyle);
-
-            // 마우스 위치에 작은 골드 + (커서)
-            Vector3 sp = cam.WorldToScreenPoint(wp);
-            float gx = sp.x, gy = Screen.height - sp.y;
-            UiTheme.Rect(new Rect(gx - 1, gy - 12, 2, 24), UiTheme.TextGold);
-            UiTheme.Rect(new Rect(gx - 12, gy - 1, 24, 2), UiTheme.TextGold);
+        private static void DrawConstructionGrid(Camera cam, Vector3 cursor)
+        {
+            float unit = (cam.WorldToScreenPoint(cursor + Vector3.right).x-cam.WorldToScreenPoint(cursor).x)/MobileHudLayout.Scale;
+            if (unit < 4f) return;
+            Vector3 screen = cam.WorldToScreenPoint(cursor);
+            float cx=screen.x/MobileHudLayout.Scale, cy=MobileHudLayout.Height-screen.y/MobileHudLayout.Scale;
+            var lineColor = new Color(.85f,.95f,1f,.16f);
+            float spacing=unit*ConstructionPlacement.CellSize;
+            for (float x=cx-spacing/2f-Mathf.Ceil(cx/spacing)*spacing;x<MobileHudLayout.Width;x+=spacing)
+                if(x>=0) UiTheme.Rect(new Rect(x,0,1,MobileHudLayout.Height),lineColor);
+            for (float y=cy-spacing/2f-Mathf.Ceil(cy/spacing)*spacing;y<MobileHudLayout.Height;y+=spacing)
+                if(y>=0) UiTheme.Rect(new Rect(0,y,MobileHudLayout.Width,1),lineColor);
         }
 
         private void HandlePlacementInput()
         {
-            if (_pendingBuildKind == null) return;
+            if (_pendingBuildKind == null || !BuildUiAvailable) return;
             var ev = Event.current;
             if (ev == null) return;
             if (ev.type == EventType.KeyDown && ev.keyCode == KeyCode.Escape)
             {
-                _pendingBuildKind = null; ev.Use(); return;
+                CloseBuildCatalog(); ev.Use(); return;
             }
             if (ev.type == EventType.MouseDown && ev.button == 1) // 우클릭 취소
             {
-                _pendingBuildKind = null; ev.Use(); return;
+                CloseBuildCatalog(); ev.Use(); return;
             }
             if (ev.type == EventType.MouseDown && ev.button == 0)
             {
+                if (IsHudPoint(MobileHudLayout.GuiPoint(Input.mousePosition))) return;
                 ConfirmPlacement();
                 ev.Use();
             }
@@ -171,20 +194,7 @@ namespace IL6
             if (session == null) return;
             var cam = Camera.main;
             if (cam == null) return;
-            Vector3 wp = MouseWorldPos(cam);
-            wp.z = 0f;
-
-            BuildingKind kind = _pendingBuildKind.Value;
-            ResourceCost cost = BuildingUpgradeRules.BuildCost(kind, CostMul(kind));
-
-            if (!cost.CanPay(session.Resources)) return;
-
-            if (!cost.Pay(session.Resources)) return;
-
-            // ConstructionSite 스폰
-            SpawnConstructionSite(kind, wp);
-            _pendingBuildKind = null;
-            Sfx.Build();
+            TryPlaceBuildingAt(MouseWorldPos(cam));
         }
 
         private static int BaseWoodCost(BuildingKind k) => BuildingUpgradeRules.BaseWoodCost(k);
@@ -194,10 +204,12 @@ namespace IL6
         {
             var go = new GameObject($"Construction_{kind}");
             go.transform.position = pos;
-            go.transform.localScale = Vector3.one * 0.9f;
+            go.transform.localScale = ConstructionPlacement.Scale(kind);
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sortingOrder = 3;
+            sr.sprite = ConstructionPlacement.Sprite(kind);
             sr.color = new Color(0.7f, 0.78f, 0.85f, 0.5f);
+            if(kind==BuildingKind.Fence)FenceVisual.Apply(go);
             var cf = go.AddComponent<ColorFallback>();
             cf.Tint = new Color(0.7f, 0.78f, 0.85f, 0.5f);
             cf.Shape = FallbackShape.Square; cf.Circle = false; cf.PixelSize = 32;
@@ -237,13 +249,6 @@ namespace IL6
                     case BuildingKind.Infirmary: SpawnInfirmary(p); break;
                     case BuildingKind.HuntersHut: SpawnHuntersHut(p); break;
                 }
-                // 비-펜스 건물 추가 시 마을 펜스 자동 확장
-                if (k != BuildingKind.Fence)
-                {
-                    var s = GameSession.Instance;
-                    Vector3 center = new Vector3(GameConstants.VillageCenterX, GameConstants.VillageCenterY, 0f);
-                    VillageStarter.OnBuildingAdded(center);
-                }
             };
         }
 
@@ -271,9 +276,9 @@ namespace IL6
                 float bandAlpha = intensity * Mathf.Lerp(1f, 0.4f, t);
                 Color c = Color.Lerp(new Color(1f, 0.85f, 0.55f), new Color(1f, 0.65f, 0.30f), t);
                 c.a = bandAlpha;
-                float yTop = (Screen.height / (float)bands) * i;
-                float h = Screen.height / (float)bands + 1;
-                UiTheme.Rect(new Rect(0, yTop, Screen.width, h), c);
+                float yTop = (MobileHudLayout.Height / (float)bands) * i;
+                float h = MobileHudLayout.Height / (float)bands + 1;
+                UiTheme.Rect(new Rect(0, yTop, MobileHudLayout.Width, h), c);
             }
 
             // 중앙 텍스트
@@ -288,49 +293,18 @@ namespace IL6
             float textA = intensity / 0.55f;
             var oldC = GUI.contentColor;
             GUI.contentColor = new Color(1f, 0.95f, 0.7f, textA);
-            GUI.Label(new Rect(0, Screen.height / 2 - 24, Screen.width, 48), "New dawn", _dawnStyle);
+            HudText.Label(new Rect(0, MobileHudLayout.Height / 2 - 24, MobileHudLayout.Width, 48), "새로운 새벽", _dawnStyle);
             GUI.contentColor = oldC;
         }
 
         // ====================================================================
         // 밤 인트로: Evening 시작 → 화면 암전 → 플레이어 마을로 이동 → 암전 해제 → Night
         // ====================================================================
-        private float _fadeAlpha;          // 0 (투명) ~ 1 (완전 암전)
-        private float _fadeTarget;         // 목표 alpha
-        private float _fadeSpeed = 1.6f;   // alpha/sec
         private bool _teleportPending;
-        private GUIStyle _fadeStyle;
 
         private void DrawNightIntroFade()
         {
-            // 부드러운 이행
-            if (Mathf.Abs(_fadeAlpha - _fadeTarget) > 0.001f)
-            {
-                float dir = Mathf.Sign(_fadeTarget - _fadeAlpha);
-                _fadeAlpha = Mathf.Clamp01(_fadeAlpha + dir * _fadeSpeed * Time.unscaledDeltaTime);
-                // 암전 절정에서 마을로 이동
-                if (_teleportPending && _fadeAlpha > 0.92f)
-                {
-                    _teleportPending = false;
-                    BringEveryoneToVillage();
-                }
-            }
-            if (_fadeAlpha <= 0.001f) return;
-
-            UiTheme.Rect(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, _fadeAlpha));
-            // 중앙 텍스트
-            if (_fadeStyle == null)
-            {
-                _fadeStyle = new GUIStyle(GUI.skin.label) {
-                    fontSize = 18, fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter,
-                    normal = { textColor = new Color(1f, 0.86f, 0.45f, 1f) }
-                };
-            }
-            var oldC = GUI.contentColor;
-            GUI.contentColor = new Color(1f, 0.86f, 0.45f, _fadeAlpha);
-            GUI.Label(new Rect(0, Screen.height / 2 - 20, Screen.width, 40), "마을로 돌아가는 중...", _fadeStyle);
-            GUI.contentColor = oldC;
+            DrawVillageReturnIllustration();
         }
 
         /// <summary>플레이어 + 모든 살아있는 동료/펫 을 마을 중심으로 즉시 이동.</summary>
@@ -371,20 +345,23 @@ namespace IL6
             if (_unsubFadeIn != null) return;
             _unsubFadeIn = EventBus.Instance.Subscribe<EveningStartedPayload>(_ =>
             {
-                _fadeTarget = 1f;
+                _villageReturnActive = true;
                 _teleportPending = true;
             });
-            _unsubFadeOut = EventBus.Instance.Subscribe<NightStartedPayload>(_ =>
+            _unsubFadeOut = EventBus.Instance.Subscribe<NightStartedPayload>(p =>
             {
-                _fadeTarget = 0f;
+                _villageReturnActive = false;
                 // Evening 페이즈가 스킵된 경우(디버그 강제 밤 등) 안전망 — 즉시 마을 집결
-                BringEveryoneToVillage();
+                if(_lastVillageReturnDay!=p.Day){BringEveryoneToVillage();_lastVillageReturnDay=p.Day;}
+                _teleportPending=false;
             });
             _unsubDawnFlare = EventBus.Instance.Subscribe<DawnStartedPayload>(_ => _dawnAlpha = 1f);
         }
 
         private void UnhookFadeEvents()
         {
+            _villageReturnActive=false;
+            _teleportPending=false;
             _unsubFadeIn?.Invoke(); _unsubFadeIn = null;
             _unsubFadeOut?.Invoke(); _unsubFadeOut = null;
             _unsubDawnFlare?.Invoke(); _unsubDawnFlare = null;
@@ -417,23 +394,22 @@ namespace IL6
             float a = Mathf.Clamp01(_achToastLeft) > 0.6f ? 1f : Mathf.Clamp01(_achToastLeft / 0.6f);
             int W = 360, H = 64;
             // 상단 중앙 — PhaseClock 아래 (Clock 64h + 6 gap)
-            var r = new Rect(Screen.width / 2 - W / 2, 88, W, H);
+            var r = new Rect(MobileHudLayout.Width / 2 - W / 2, 88, W, H);
             UiTheme.Rect(r, new Color(0.07f, 0.09f, 0.14f, 0.92f * a));
             UiTheme.Rect(new Rect(r.x, r.y, r.width, 2), new Color(0.95f, 0.78f, 0.35f, a));
             UiTheme.Rect(new Rect(r.x, r.yMax - 2, r.width, 2), new Color(0.95f, 0.78f, 0.35f, a));
 
             var oldC = GUI.contentColor;
             GUI.contentColor = new Color(1f, 0.86f, 0.45f, a);
-            GUI.Label(new Rect(r.x + 12, r.y + 6, r.width - 16, 20), $"🏆  {_achToast.Value.Title}", _achTitle);
+            HudText.Label(new Rect(r.x + 12, r.y + 6, r.width - 16, 20), $"🏆  {_achToast.Value.Title}", _achTitle);
             GUI.contentColor = new Color(1f, 1f, 0.92f, a);
-            GUI.Label(new Rect(r.x + 12, r.y + 28, r.width - 16, 28), _achToast.Value.Detail, _achDetail);
+            HudText.Label(new Rect(r.x + 12, r.y + 28, r.width - 16, 28), _achToast.Value.Detail, _achDetail);
             GUI.contentColor = oldC;
         }
 
         private string _phaseBanner = "";
         private float _phaseBannerLeft;
         private System.Action _unsubE, _unsubN, _unsubD, _unsubA;
-        private System.Action _unsubRecruit;
 
         private void OnEnable()
         {
@@ -451,7 +427,7 @@ namespace IL6
                 _nightSummaryTimer = 3.5f;
             });
             _unsubA = EventBus.Instance.Subscribe<DayStartedPayload>(p =>
-                { ShowBanner($"Day {p.Day}  ☀  새 날"); Music.PlayForPhase(Phase.Day); });
+                { ShowBanner($"Day {p.Day}  ☀  새 날"); Music.PlayForPhase(Phase.Day); QueueMorningFenceRepair(p.Day); });
             // P1-4: 마스터 시너지 발동 구독
             if (Progression != null)
                 Progression.OnElementalSynergyAchieved += OnSynergyAchieved;
@@ -460,6 +436,16 @@ namespace IL6
 
         private void OnDisable()
         {
+            DeclineMorningFenceRepair();
+            ReleaseStoryPause();
+            DeclineRecruitConversation();
+            _buildRepairMode=false;
+            CloseNearbyWorkMenu();
+            CloseResearchCatalog();
+            _buildCatalogOpen = false;
+            _pendingBuildKind = null;
+            ReleaseBuildPause();
+            InputReader.HudBlocked = false;
             _unsubE?.Invoke(); _unsubN?.Invoke(); _unsubD?.Invoke(); _unsubA?.Invoke();
             if (Progression != null)
                 Progression.OnElementalSynergyAchieved -= OnSynergyAchieved;
@@ -509,13 +495,13 @@ namespace IL6
                 };
             }
             float a = Mathf.Clamp01(_phaseBannerLeft / 1.5f);
-            int y = Screen.height / 2 - 100;
-            UiTheme.Rect(new Rect(0, y, Screen.width, 56), new Color(0.05f, 0.07f, 0.12f, 0.7f * a));
-            UiTheme.Rect(new Rect(0, y, Screen.width, 1), new Color(0.78f, 0.62f, 0.30f, a));
-            UiTheme.Rect(new Rect(0, y + 55, Screen.width, 1), new Color(0.78f, 0.62f, 0.30f, a));
+            int y = MobileHudLayout.Height / 2 - 100;
+            UiTheme.Rect(new Rect(0, y, MobileHudLayout.Width, 56), new Color(0.05f, 0.07f, 0.12f, 0.7f * a));
+            UiTheme.Rect(new Rect(0, y, MobileHudLayout.Width, 1), new Color(0.78f, 0.62f, 0.30f, a));
+            UiTheme.Rect(new Rect(0, y + 55, MobileHudLayout.Width, 1), new Color(0.78f, 0.62f, 0.30f, a));
             var oldC = GUI.contentColor;
             GUI.contentColor = new Color(1f, 0.86f, 0.45f, a);
-            GUI.Label(new Rect(0, y + 8, Screen.width, 44), _phaseBanner, _bannerStyle);
+            HudText.Label(new Rect(0, y + 8, MobileHudLayout.Width, 44), _phaseBanner, _bannerStyle);
             GUI.contentColor = oldC;
         }
 
@@ -548,39 +534,42 @@ namespace IL6
             if (_clockBig == null)
             {
                 _clockBig = new GUIStyle(GUI.skin.label) {
-                    fontSize = 16, fontStyle = FontStyle.Bold,
+                    fontSize = 13, fontStyle = FontStyle.Bold,
                     alignment = TextAnchor.MiddleCenter,
                     normal = { textColor = UiTheme.TextGold } };
                 _clockSmall = new GUIStyle(GUI.skin.label) {
-                    fontSize = 11,
+                    fontSize = 12,
                     alignment = TextAnchor.MiddleCenter,
                     normal = { textColor = UiTheme.TextCream } };
             }
 
             string phaseName = s.Cycle.Phase switch
             {
-                Phase.Day => "Day",
-                Phase.Evening => "Evening",
-                Phase.Night => "Night",
+                Phase.Day => "낮",
+                Phase.Evening => "저녁",
+                Phase.Night => "밤",
                 Phase.Dawn => "새벽",
                 _ => "",
             };
             string phaseIcon = s.Cycle.Phase switch
             {
-                Phase.Day => "Day",
-                Phase.Evening => "Evening",
-                Phase.Night => "Night",
+                Phase.Day => "낮",
+                Phase.Evening => "저녁",
+                Phase.Night => "밤",
                 Phase.Dawn => "🌄",
                 _ => "·",
             };
             float dur = s.Cycle.PhaseDurationSec;
             float rem = Mathf.Max(0f, dur - s.Cycle.ElapsedInPhase);
-            int mm = Mathf.FloorToInt(rem / 60f);
-            int ss = Mathf.FloorToInt(rem % 60f);
+            int totalSeconds = Mathf.CeilToInt(rem);
+            int mm = totalSeconds / 60;
+            int ss = totalSeconds % 60;
             string clock = $"{mm:00}:{ss:00}";
+            if (rem <= 0f && s.Cycle.Phase == Phase.Night && s.Cycle.NightEndBlocked != null && s.Cycle.NightEndBlocked()) clock = "보스전";
 
             int W = 130, H = 62;
-            var r = new Rect(Screen.width - W - 12, 12, W, H);
+            var r = MobileHudLayout.Clock;
+            DrawSunsetClockAccent(r);
 
             // 배경 패널 (페이즈 색조)
             Color tint = s.Cycle.Phase switch
@@ -591,253 +580,65 @@ namespace IL6
                 Phase.Dawn    => new Color(0.95f, 0.78f, 0.55f, 0.95f),
                 _ => new Color(0.1f, 0.1f, 0.15f, 0.95f),
             };
-            UiTheme.Rect(r, new Color(0.05f, 0.07f, 0.12f, 0.38f));
+            GeneratedUiSkin.Pill(r,new Color(.3f,.4f,.44f,.62f));
             // 진행 바 (하단)
             float progress = dur > 0 ? Mathf.Clamp01(1f - rem / dur) : 0f;
             UiTheme.Rect(new Rect(r.x, r.yMax - 3, r.width * progress, 3), new Color(tint.r, tint.g, tint.b, 0.72f));
 
             // 시계 + 페이즈 아이콘
-            GUI.Label(new Rect(r.x, r.y + 3, r.width, 20), $"{phaseIcon} {phaseName} {clock}", _clockBig);
-            // Day
-            GUI.Label(new Rect(r.x, r.y + 22, r.width, 16), $"Day {s.Cycle.Day}", _clockSmall);
+            HudText.Label(new Rect(r.x+8,r.y+3,r.width-16,20),$"{s.Cycle.Day}일째 · {phaseName} {clock}",_clockBig);
             // 기온
             float temp = GetTemperatureCelsius();
             Color tempColor = temp < -25f ? new Color(0.55f, 0.85f, 1f) : UiTheme.TextSubtle;
             var oldTempC = GUI.contentColor;
             GUI.contentColor = tempColor;
-            DrawHudIcon(new Rect(r.x + 44, r.y + 37, 14, 14), "temp");
-            GUI.Label(new Rect(r.x + 60, r.y + 38, r.width - 60, 16), $"{temp:F0}°C", _clockSmall);
+            if(s.Cycle.Phase==Phase.Day)
+            {
+                DrawHudIcon(new Rect(r.x+10,r.y+24,14,14),"temp");
+                HudText.Label(new Rect(r.x+28,r.y+21,46,20),$"{temp:F0}°C",_clockSmall);
+                HudText.Label(new Rect(r.x+80,r.y+21,r.width-88,20),s.NpcTutorialEnabled && !s.StoryTutorialComplete?"마을 적응 중":"행동 시 감소",new GUIStyle(_clockSmall){fontSize=11});
+            }
+            else
+            {
+                DrawHudIcon(new Rect(r.center.x-35,r.y+24,14,14),"temp");
+                HudText.Label(new Rect(r.center.x-16,r.y+21,62,20),$"{temp:F0}°C",_clockSmall);
+            }
             GUI.contentColor = oldTempC;
         }
 
         private GUIStyle _compassDist;
 
-        /// <summary>최근 공격받은 건물/동료가 화면 밖에 있으면 화면 가장자리에 빨간 방향 화살표.</summary>
         private void DrawThreatCompass()
         {
-            var cam = Camera.main;
-            if (cam == null) return;
-            const float RecentSec = 4f;
-            const int ArrowSize = 22;
-            int margin = 40;
-
-            void DrawArrow(Vector3 worldPos, Color color, string label)
+            if(Player==null || Player.IsDead || ControlsBlocked)return;
+            var camera=Camera.main;if(camera==null)return;
+            var buildings=Object.FindObjectsByType<Building>(FindObjectsSortMode.None);
+            var companions=Object.FindObjectsByType<Companion>(FindObjectsSortMode.None);
+            var style=new GUIStyle(_label){fontSize=12,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleLeft,normal={textColor=UiTheme.TextCream}};
+            int row=0;
+            foreach(bool ally in new[]{false,true})
             {
-                Vector3 sp = cam.WorldToScreenPoint(worldPos);
-                bool onScreen = sp.z > 0 && sp.x > 0 && sp.x < Screen.width && sp.y > 0 && sp.y < Screen.height;
-                if (onScreen) return; // 화면 안이면 HpBar 가 충분히 표시
-
-                Vector2 center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
-                Vector2 target = new Vector2(sp.x, Screen.height - sp.y);
-                if (sp.z < 0) target = center * 2f - target; // 카메라 뒤
-                Vector2 dir = (target - center).normalized;
-
-                // 화면 가장자리에서 안쪽으로 margin 만큼 위치
-                float halfW = Screen.width * 0.5f - margin;
-                float halfH = Screen.height * 0.5f - margin;
-                float t = Mathf.Min(halfW / Mathf.Abs(dir.x + 0.0001f), halfH / Mathf.Abs(dir.y + 0.0001f));
-                Vector2 edgePos = center + dir * t;
-
-                float angDeg = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-                var matrix = GUI.matrix;
-                GUIUtility.RotateAroundPivot(angDeg, edgePos);
-                // 삼각형 화살표
-                UiTheme.Rect(new Rect(edgePos.x - ArrowSize, edgePos.y - 4, ArrowSize, 8), color);
-                UiTheme.Rect(new Rect(edgePos.x, edgePos.y - 8, 6, 16), color);
-                UiTheme.Rect(new Rect(edgePos.x + 4, edgePos.y - 6, 4, 12), color);
-                UiTheme.Rect(new Rect(edgePos.x + 6, edgePos.y - 4, 4, 8), color);
-                UiTheme.Rect(new Rect(edgePos.x + 8, edgePos.y - 2, 4, 4), color);
-                GUI.matrix = matrix;
-
-                if (_threatLabel == null)
-                {
-                    _threatLabel = new GUIStyle(GUI.skin.label) {
-                        fontSize = 12, fontStyle = FontStyle.Bold,
-                        alignment = TextAnchor.MiddleCenter,
-                        normal = { textColor = color }
-                    };
-                }
-                GUI.Label(new Rect(edgePos.x - 40, edgePos.y + 14, 80, 16), label, _threatLabel);
+                var notice=ThreatNavigation.Collect(camera,Player.transform.position,buildings,companions,Time.time,ally);
+                if(!notice.Visible)continue;
+                var rect=ThreatNavigation.Bounds(MobileHudLayout.Width,row++);
+                NavigationIconSkin.DrawBacking(rect,new Color(.38f,.24f,.23f,.95f));
+                if(NavigationIconSkin.Damage!=null)GUI.DrawTexture(new Rect(rect.x+8,rect.y+6,24,24),NavigationIconSkin.Damage,ScaleMode.ScaleToFit,true);
+                HudText.Label(new Rect(rect.x+38,rect.y+4,rect.width-68,28),notice.Label,style);
+                NavigationIconSkin.DrawDirection(new Rect(rect.xMax-25,rect.y+9,18,18),(Vector2)(notice.Position-Player.transform.position),new Color(.98f,.84f,.70f));
             }
-
-            float now = Time.time;
-            var bs = Object.FindObjectsByType<Building>(FindObjectsSortMode.None);
-            foreach (var b in bs)
-            {
-                if (b == null || b.CurrentHp <= 0) continue;
-                if (now - b.LastDamagedAt > RecentSec) continue;
-                DrawArrow(b.transform.position, new Color(0.95f, 0.4f, 0.4f), "⚠ 건물 피격");
-            }
-            var cs = Object.FindObjectsByType<Companion>(FindObjectsSortMode.None);
-            foreach (var c in cs)
-            {
-                if (c == null || c.IsDead) continue;
-                if (now - c.LastDamagedAt > RecentSec) continue;
-                DrawArrow(c.transform.position, new Color(0.95f, 0.6f, 0.4f), "⚠ 동료 피격");
-            }
-        }
-        private GUIStyle _threatLabel;
-
-        private void DrawHomeCompass()
-        {
-            if (Player == null) return;
-            // 가장 가까운 모닥불·창고·바리게이트 방향 표시. 없으면 (0,0).
-            Vector2 home = Vector2.zero;
-            float bestDist = float.MaxValue;
-            var buildings = Object.FindObjectsByType<Building>(FindObjectsSortMode.None);
-            foreach (var b in buildings)
-            {
-                if (b == null) continue;
-                float d = Vector2.Distance(Player.transform.position, b.transform.position);
-                if (d < bestDist) { bestDist = d; home = b.transform.position; }
-            }
-            float dist = bestDist == float.MaxValue
-                ? Vector2.Distance(Player.transform.position, Vector2.zero)
-                : bestDist;
-            if (dist < 12f) return; // 가까우면 안 그림
-
-            Vector2 dir = (home - (Vector2)Player.transform.position).normalized;
-            float angDeg = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-
-            int W = 130, H = 40;
-            // 상단 중앙 ResourceBar 왼쪽으로 — PhaseClock 우측 빈 공간
-            var r = new Rect(Screen.width / 2 + 160, 16, W, H);
-            UiTheme.Rect(r, new Color(0.07f, 0.09f, 0.14f, 0.85f));
-            UiTheme.Rect(new Rect(r.x, r.y, r.width, 1), new Color(0.78f, 0.62f, 0.30f, 0.7f));
-            UiTheme.Rect(new Rect(r.x, r.yMax - 1, r.width, 1), new Color(0.78f, 0.62f, 0.30f, 0.7f));
-
-            // 화살표는 IMGUI 회전으로
-            var arrowCenter = new Vector2(r.x + 18, r.y + H * 0.5f);
-            var pivot = arrowCenter;
-            var matrix = GUI.matrix;
-            // 화면좌표는 y가 아래로 + 인 점을 보정 (월드 angDeg 의 -y 반전)
-            GUIUtility.RotateAroundPivot(-angDeg, pivot);
-            UiTheme.Rect(new Rect(arrowCenter.x - 12, arrowCenter.y - 2, 18, 4), UiTheme.TextGold);
-            UiTheme.Rect(new Rect(arrowCenter.x + 4, arrowCenter.y - 6, 4, 12), UiTheme.TextGold);
-            UiTheme.Rect(new Rect(arrowCenter.x + 6, arrowCenter.y - 4, 4, 8), UiTheme.TextGold);
-            UiTheme.Rect(new Rect(arrowCenter.x + 8, arrowCenter.y - 2, 4, 4), UiTheme.TextGold);
-            GUI.matrix = matrix;
-
-            if (_compassDist == null)
-            {
-                _compassDist = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter, normal = { textColor = UiTheme.TextCream } };
-            }
-            GUI.Label(new Rect(r.x + 36, r.y, r.width - 36, H), $"{dist:F0}u to home", _compassDist);
-        }
-
-        private const string TutorialPrefKey = "il6_tutorial_seen_v2"; // v2 = 세계관/목표 페이지 추가
-        private bool _tutorialDismissed;
-        private int _tutPage; // 0: 세계관 / 1: 목표 / 2: 조작
-        private GUIStyle _tutTitle, _tutBody, _tutLore;
-
-        private void DrawTutorialOverlay()
-        {
-            if (_tutorialDismissed) return;
-            if (PlayerPrefs.GetInt(TutorialPrefKey, 0) == 1) { _tutorialDismissed = true; return; }
-
-            int W = 620, H = 380;
-            var r = new Rect(Screen.width / 2 - W / 2, Screen.height / 2 - H / 2, W, H);
-            UiTheme.Rect(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 0.7f));
-            UiTheme.Panel(r);
-
-            string pageTitle = _tutPage switch
-            {
-                0 => "  ❄  끝없는 겨울이 찾아왔다  ",
-                1 => "  🏹  목표  ",
-                _ => "  🎮  조작과 시스템  ",
-            };
-            UiTheme.TitleBar(r, pageTitle, _title);
-
-            if (_tutTitle == null)
-            {
-                _tutTitle = new GUIStyle(GUI.skin.label) {
-                    fontSize = 19, fontStyle = FontStyle.Bold,
-                    normal = { textColor = UiTheme.TextGold }, wordWrap = true };
-                _tutBody = new GUIStyle(GUI.skin.label) {
-                    fontSize = 16, normal = { textColor = UiTheme.TextCream }, wordWrap = true };
-                _tutLore = new GUIStyle(GUI.skin.label) {
-                    fontSize = 17, fontStyle = FontStyle.Normal,
-                    normal = { textColor = UiTheme.TextCream }, wordWrap = true };
-            }
-
-            int x = (int)r.x + 28, y = (int)r.y + 56, w = (int)r.width - 56;
-
-            if (_tutPage == 0)
-            {
-                GUI.Label(new Rect(x, y, w, 28), "한때 푸르렀던 이 땅에 끝없는 겨울이 내려앉았다.", _tutLore); y += 30;
-                GUI.Label(new Rect(x, y, w, 28), "사람들은 떠났고, 남은 자들은 얼어죽거나 — 더 끔찍한 운명을 맞았다.", _tutLore); y += 30;
-                GUI.Label(new Rect(x, y, w, 28), "밤이 되면 죽은 자들이 마을의 모닥불을 향해 일어선다.", _tutLore); y += 36;
-                GUI.Label(new Rect(x, y, w, 24), "Evening: gather resources and return to the village.", _tutTitle); y += 28;
-                GUI.Label(new Rect(x, y, w, 28), "눈보라 너머에는 두려움도, 희망도 함께 살고 있다.", _tutLore); y += 30;
-            }
-            else if (_tutPage == 1)
-            {
-                GUI.Label(new Rect(x, y, w, 24), "Evening: gather resources and return to the village.", _tutTitle); y += 28;
-                GUI.Label(new Rect(x, y, w, 22), "·  나무·돌을 캐고 동물을 사냥해 식량 확보", _tutBody); y += 22;
-                GUI.Label(new Rect(x, y, w, 22), "·  문 밖에서 떠도는 방랑자(NPC)를 만나 영입", _tutBody); y += 22;
-                GUI.Label(new Rect(x, y, w, 22), "·  마을에 모닥불·울타리·망루를 지어 방어 강화", _tutBody); y += 30;
-
-                GUI.Label(new Rect(x, y, w, 24), "Evening: gather resources and return to the village.", _tutTitle); y += 28;
-                GUI.Label(new Rect(x, y, w, 22), "·  좀비 웨이브가 사방에서 몰려온다", _tutBody); y += 22;
-                GUI.Label(new Rect(x, y, w, 22), "·  5일·10일·15일째 밤에는 보스가 출현", _tutBody); y += 22;
-                GUI.Label(new Rect(x, y, w, 22), "·  레벨이 오를수록 낮과 밤이 길어진다 — 더 많은 시간, 더 큰 위협", _tutBody); y += 30;
-            }
-            else // page 2
-            {
-                GUI.Label(new Rect(x, y, w, 24), "Evening: gather resources and return to the village.", _tutTitle); y += 28;
-                GUI.Label(new Rect(x, y, w, 22), "·  WASD / 방향키 — 이동 (W = 위)", _tutBody); y += 22;
-                GUI.Label(new Rect(x, y, w, 22), "·  E — 근처 자원 채집  ·  F — 방랑자 영입", _tutBody); y += 22;
-                GUI.Label(new Rect(x, y, w, 22), "·  공격은 자동 — 사거리 안 적을 즉시 공격", _tutBody); y += 22;
-                GUI.Label(new Rect(x, y, w, 22), "- ESC pauses / saves / restarts", _tutBody); y += 30;
-
-                GUI.Label(new Rect(x, y, w, 24), "Evening: gather resources and return to the village.", _tutTitle); y += 28;
-                GUI.Label(new Rect(x, y, w, 22), "·  좀비 처치 → XP → 레벨업 시 룬 3종 중 1개 선택 (최대 3중첩)", _tutBody); y += 22;
-                GUI.Label(new Rect(x, y, w, 22), "·  같은 원소 룬 마스터 시 시너지 발동 (독·얼음·번개)", _tutBody); y += 22;
-            }
-
-            // 페이지 인디케이터 (점 3개)
-            int dotY = (int)r.yMax - 60;
-            int dotX = (int)(r.x + r.width / 2 - 18);
-            for (int i = 0; i < 3; i++)
-            {
-                Color dot = i == _tutPage ? UiTheme.TextGold : UiTheme.PanelBorderDim;
-                UiTheme.Rect(new Rect(dotX + i * 14, dotY, 8, 8), dot);
-            }
-
-            // 버튼
-            int btnW = 120;
-            int btnY = (int)r.yMax - 38;
-            if (_tutPage > 0)
-            {
-                if (UiTheme.Button(new Rect(r.x + 28, btnY, btnW, 28), "◀ 이전", _smallBtn)) _tutPage--;
-            }
-            string nextLabel = _tutPage < 2 ? "Next" : "Start";
-            if (UiTheme.Button(new Rect(r.xMax - btnW - 28, btnY, btnW, 28), nextLabel, _btn))
-            {
-                if (_tutPage < 2) _tutPage++;
-                else DismissTutorial();
-            }
-        }
-
-        private void DismissTutorial()
-        {
-            _tutorialDismissed = true;
-            PlayerPrefs.SetInt(TutorialPrefKey, 1);
-            PlayerPrefs.Save();
         }
 
         private void DrawControlsHint()
         {
-            const string hint = "WASD/방향키 이동 · E 채집 · F 영입 · ESC 일시정지 · 자동 공격";
+            const string hint = "WASD 이동 · Space 공격/작업 · ESC 메뉴";
             const int W = 480, H = 24;
-            var r = new Rect(Screen.width / 2 - W / 2, Screen.height - H - 8, W, H);
+            var r = new Rect(MobileHudLayout.Width / 2 - W / 2, MobileHudLayout.Height - H - 8, W, H);
             UiTheme.Rect(r, new Color(0.05f, 0.07f, 0.12f, 0.55f));
             UiTheme.Rect(new Rect(r.x, r.y, r.width, 1), new Color(0.78f, 0.62f, 0.30f, 0.4f));
             UiTheme.Rect(new Rect(r.x, r.yMax - 1, r.width, 1), new Color(0.78f, 0.62f, 0.30f, 0.4f));
             var oldC = GUI.contentColor;
             GUI.contentColor = UiTheme.TextSubtle;
-            GUI.Label(r, hint, _section);
+            HudText.Label(r, hint, _section);
             GUI.contentColor = oldC;
         }
 
@@ -855,9 +656,9 @@ namespace IL6
                 };
             }
             float pulse = 0.5f + 0.5f * Mathf.Abs(Mathf.Sin(Time.time * 6f));
-            UiTheme.Rect(new Rect(0, Screen.height / 2 - 60, Screen.width, 120),
+            UiTheme.Rect(new Rect(0, MobileHudLayout.Height / 2 - 60, MobileHudLayout.Width, 120),
                 new Color(0.5f, 0.05f, 0.15f, 0.35f * pulse));
-            GUI.Label(new Rect(0, Screen.height / 2 - 50, Screen.width, 60),
+            HudText.Label(new Rect(0, MobileHudLayout.Height / 2 - 50, MobileHudLayout.Width, 60),
                 $"⚠ 보스 출현  {Mathf.CeilToInt(Night.BossWarningRemaining)}", _bossWarnStyle);
         }
 
@@ -870,13 +671,13 @@ namespace IL6
             float a = Mathf.Clamp01(1f - elapsed / 2.5f);
             int W = 180, H = 32;
             // StatCard(420 wide @ x=12) 아래로 — 겹침 방지
-            var r = new Rect(12, 250, W, H);
+            var r = new Rect(MobileHudLayout.Width / 2 - W / 2, 60, W, H);
             UiTheme.Rect(r, new Color(0.07f, 0.09f, 0.14f, 0.85f * a));
             UiTheme.Rect(new Rect(r.x, r.y, r.width, 1), new Color(0.78f, 0.62f, 0.30f, a));
             UiTheme.Rect(new Rect(r.x, r.yMax - 1, r.width, 1), new Color(0.78f, 0.62f, 0.30f, a));
             var oldC = GUI.contentColor;
             GUI.contentColor = new Color(1f, 0.86f, 0.45f, a);
-            GUI.Label(r, "💾 자동 저장됨", _section);
+            HudText.Label(r, "💾 자동 저장됨", _section);
             GUI.contentColor = oldC;
         }
 
@@ -885,15 +686,31 @@ namespace IL6
 
         private void Update()
         {
+            ValidateRecruitConversation();
+            if (UpdateDeathScreenState()) {DeclineMorningFenceRepair();return;}
+            UpdateVillageReturn();
+            if(_villageReturnActive){InputReader.HudBlocked=true;return;}
+            UpdateStoryTutorial();
+            UpdateMorningFenceRepair();
             TryShowInitialBanner();
+            InputReader.HudBlocked = ControlsBlocked;
+            HandleSecondaryTouch();
+            if (!ControlsBlocked)
+            {
+                if (Attacker != null && Attacker.IsConstructionHammer && _hudMode != HudMode.Build) SetHudMode(HudMode.Build);
+                if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.E)) UseUnifiedAction();
+                if (Input.GetKeyDown(KeyCode.B)) SetHudMode(HudMode.Build);
+                if (Input.GetKeyDown(KeyCode.G)) _showCompanions = !_showCompanions;
+            }
 
             // 모드 단축키 1/2/3
-            if (Input.GetKeyDown(KeyCode.Alpha1)) SetHudMode(HudMode.Melee);
-            else if (Input.GetKeyDown(KeyCode.Alpha2)) SetHudMode(HudMode.Ranged);
-            else if (Input.GetKeyDown(KeyCode.Alpha3)) SetHudMode(HudMode.Build);
+            if (!ControlsBlocked && (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))) SetHudMode(HudMode.Melee);
+            else if (!ControlsBlocked && (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))) SetHudMode(HudMode.Ranged);
+            else if (!ControlsBlocked && (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3))) SetHudMode(HudMode.Build);
 
             if (_synergyToastTimer > 0f) _synergyToastTimer -= Time.unscaledDeltaTime;
             if (_nightSummaryTimer > 0f) _nightSummaryTimer -= Time.unscaledDeltaTime;
+            UpdateSunsetWarning();
 
             if (Player == null) return;
             if (_lastPlayerHp == -1) _lastPlayerHp = Player.CurrentHp;
@@ -908,10 +725,10 @@ namespace IL6
             float a = Mathf.Clamp01(_damageFlashAmount) * 0.55f;
             // 외곽 빨간 비네트 (4개 직사각형)
             int t = 60;
-            UiTheme.Rect(new Rect(0, 0, Screen.width, t), new Color(0.9f, 0.05f, 0.05f, a));
-            UiTheme.Rect(new Rect(0, Screen.height - t, Screen.width, t), new Color(0.9f, 0.05f, 0.05f, a));
-            UiTheme.Rect(new Rect(0, 0, t, Screen.height), new Color(0.9f, 0.05f, 0.05f, a));
-            UiTheme.Rect(new Rect(Screen.width - t, 0, t, Screen.height), new Color(0.9f, 0.05f, 0.05f, a));
+            UiTheme.Rect(new Rect(0, 0, MobileHudLayout.Width, t), new Color(0.9f, 0.05f, 0.05f, a));
+            UiTheme.Rect(new Rect(0, MobileHudLayout.Height - t, MobileHudLayout.Width, t), new Color(0.9f, 0.05f, 0.05f, a));
+            UiTheme.Rect(new Rect(0, 0, t, MobileHudLayout.Height), new Color(0.9f, 0.05f, 0.05f, a));
+            UiTheme.Rect(new Rect(MobileHudLayout.Width - t, 0, t, MobileHudLayout.Height), new Color(0.9f, 0.05f, 0.05f, a));
         }
 
         // ====================================================================
@@ -919,60 +736,20 @@ namespace IL6
         // ====================================================================
         private void DrawStatCard()
         {
-            var panel = HudLayout.TopLeftStatus();
-            int x = (int)panel.x + 10;
-            int y = (int)panel.y + 10;
-            int W = (int)panel.width - 20;
-
+            var r = MobileHudLayout.Status;
+            GeneratedUiSkin.Pill(r,new Color(.3f,.4f,.44f,.62f));
+            var label = new GUIStyle(_label) { fontSize = 14, fontStyle = FontStyle.Bold };
+            HudText.Label(new Rect(r.x+14,r.y+8,r.width-28,22),Progression!=null?$"겨울의 생존자 · Lv. {Progression.Level}":"겨울의 생존자",label);
             if (Player != null)
             {
-                float hpPct = Player.MaxHp > 0 ? (float)Player.CurrentHp / Player.MaxHp : 0f;
-                Color hpFill = Color.Lerp(new Color(0.85f, 0.2f, 0.18f), new Color(0.4f, 0.85f, 0.4f), hpPct);
-                DrawHudIcon(new Rect(x, y - 4, 18, 18), "hp");
-                int barX = x + 22;
-                int barW = W - 22;
-                UiTheme.Rect(new Rect(barX - 1, y - 1, barW + 2, 14), UiTheme.PanelBorderDim);
-                UiTheme.Bar(new Rect(barX, y, barW, 12), hpPct, hpFill);
-                var hpStyle = new GUIStyle(GUI.skin.label)
-                {
-                    fontSize = 10,
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter,
-                    normal = { textColor = Color.white }
-                };
-                GUI.Label(new Rect(barX, y, barW, 12), $"HP {Player.CurrentHp}/{Player.MaxHp}", hpStyle);
-                y += 14;
+                var bar = new Rect(r.x+14,r.y+34,r.width-28,18);
+                UiTheme.Bar(bar, Player.MaxHp > 0 ? (float)Player.CurrentHp/Player.MaxHp : 0f, new Color(0.28f,0.72f,0.42f));
+                var hpText=new GUIStyle(label){fontSize=12,alignment=TextAnchor.MiddleCenter,normal={textColor=Color.white}};
+                var hpShadow=new GUIStyle(hpText){normal={textColor=new Color(.01f,.025f,.04f,.9f)}};
+                string hpValue=$"{Player.CurrentHp} / {Player.MaxHp}";
+                HudText.Label(new Rect(bar.x+1,bar.y+1,bar.width,bar.height),hpValue,hpShadow);
+                HudText.Label(bar,hpValue,hpText);
             }
-
-            if (Progression != null)
-            {
-                float xpPct = Progression.XpToNext > 0 ? (float)Progression.Xp / Progression.XpToNext : 0f;
-                DrawHudIcon(new Rect(x + 2, y - 5, 14, 14), "xp");
-                int barX = x + 22;
-                int barW = W - 22;
-                UiTheme.Rect(new Rect(barX - 1, y - 1, barW + 2, 9), UiTheme.PanelBorderDim);
-                UiTheme.Bar(new Rect(barX, y, barW, 7), xpPct, UiTheme.BarXpFill);
-                y += 9;
-            }
-
-            if (Gather != null && Gather.IsActive)
-            {
-                UiTheme.Rect(new Rect(x - 1, y + 1, W + 2, 9), UiTheme.PanelBorderDim);
-                UiTheme.Bar(new Rect(x, y + 2, W, 7), Gather.Progress, new Color(0.6f, 0.85f, 0.4f));
-                var gStyle = new GUIStyle(GUI.skin.label)
-                {
-                    fontSize = 9,
-                    alignment = TextAnchor.MiddleCenter,
-                    normal = { textColor = UiTheme.TextCream }
-                };
-                GUI.Label(new Rect(x, y + 2, W, 7), $"\uCC44\uC9D1 {(Gather.Progress * 100):F0}%", gStyle);
-            }
-
-            int tabY = (int)panel.y + 14 + 9 + 24;
-            int tabW = (W - 8) / 3;
-            DrawModeTab(new Rect(x, tabY, tabW, 22), HudMode.Melee, "\uB3C4\uB07C [1]");
-            DrawModeTab(new Rect(x + tabW + 4, tabY, tabW, 22), HudMode.Ranged, "\uD65C [2]");
-            DrawModeTab(new Rect(x + (tabW + 4) * 2, tabY, tabW, 22), HudMode.Build, "\uAC74\uC124 [3]");
         }
 
         private void DrawModeTab(Rect r, HudMode mode, string label)
@@ -984,7 +761,7 @@ namespace IL6
             var oldC = GUI.contentColor;
             GUI.contentColor = active ? UiTheme.TextGold : UiTheme.TextSubtle;
             var s = new GUIStyle(_label) { fontSize = 14, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            GUI.Label(r, label, s);
+            HudText.Label(r, label, s);
             GUI.contentColor = oldC;
             if (GUI.Button(r, "", GUIStyle.none)) SetHudMode(mode);
         }
@@ -992,215 +769,10 @@ namespace IL6
         // ====================================================================
         // RESOURCE BAR (좌상단 수평 스트립): Wood / Stone / Meat / Food
         // ====================================================================
-        private GUIStyle _resStyle;
-
-        private void DrawResourceBar()
-        {
-            var session = GameSession.Instance;
-            if (session == null) return;
-
-            if (_resStyle == null)
-                _resStyle = new GUIStyle(GUI.skin.label)
-                {
-                    fontSize = 13,
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleLeft,
-                    normal = { textColor = UiTheme.TextCream }
-                };
-
-            ResourceKind[] kinds =
-            {
-                ResourceKind.Wood,
-                ResourceKind.Stone,
-                ResourceKind.Meat,
-                ResourceKind.Food,
-                ResourceKind.Frostbloom
-            };
-
-            var panel = HudLayout.TopRightResources(kinds.Length);
-
-            float x = panel.x + HudStyleConfig.PanelPadding;
-            float y = panel.y + HudStyleConfig.PanelPadding;
-            float rowH = HudStyleConfig.ResourceCellHeight;
-            float textX = x + HudStyleConfig.IconMedium + 7f;
-            float textW = panel.width - HudStyleConfig.PanelPadding * 2f - HudStyleConfig.IconMedium - 7f;
-
-            for (int i = 0; i < kinds.Length; i++)
-            {
-                var k = kinds[i];
-                int cur = session.Resources.Get(k);
-                int cap = session.Resources.GetCap(k);
-                float rowY = y + i * rowH;
-
-                DrawHudIcon(new Rect(x, rowY + 4f, HudStyleConfig.IconMedium, HudStyleConfig.IconMedium), ResourceIconKey(k));
-
-                var oldC = GUI.contentColor;
-                GUI.contentColor = cur >= cap ? UiTheme.TextDanger : UiTheme.TextCream;
-                GUI.Label(new Rect(textX, rowY + 5f, textW, rowH - 4f), $"{cur}/{cap}", _resStyle);
-                GUI.contentColor = oldC;
-
-            }
-        }
 
         // ====================================================================
         // WAVE / STANCE BAR: 웨이브 정보 + 동료 스탠스 (좌상단, 자원 아래)
         // ====================================================================
-        private void DrawSettlementGoals()
-        {
-            var gm = SettlementGoalManager.Instance;
-            if (gm == null || gm.Goals == null || gm.Goals.Count == 0) return;
-
-            const int W = 330;
-            const int H = 122;
-            var panel = new Rect(Screen.width - W - 12, 91, W, H);
-
-            var titleStyle = new GUIStyle(_section)
-            {
-                fontSize = 14,
-                alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = UiTheme.TextGold }
-            };
-            var lineStyle = new GUIStyle(_labelSubtle)
-            {
-                fontSize = 11,
-                alignment = TextAnchor.MiddleLeft,
-                wordWrap = false,
-                clipping = TextClipping.Clip,
-            };
-
-            GUI.Label(new Rect(panel.x + 10, panel.y + 6, panel.width - 20, 18), "Mid Goals", titleStyle);
-
-            int shown = 0;
-            float y = panel.y + 28;
-            foreach (var g in gm.Goals)
-            {
-                if (g.Completed) continue;
-                GUI.Label(new Rect(panel.x + 12, y, panel.width - 24, 16), g.Title, _label);
-                GUI.Label(new Rect(panel.x + 12, y + 16, panel.width - 24, 14), g.Progress, lineStyle);
-                y += 32;
-                shown++;
-                if (shown >= 3) break;
-            }
-
-            if (shown == 0)
-            {
-                GUI.Label(new Rect(panel.x + 12, panel.y + 42, panel.width - 24, 22), "All mid goals complete", _labelSubtle);
-            }
-        }
-
-        private void DrawWaveStanceBar()
-        {
-            DrawSettlementGoals();
-            var session = GameSession.Instance;
-            if (session == null) return;
-
-            var allCompsForHeight = Object.FindObjectsByType<Companion>(FindObjectsSortMode.None);
-            int liveForHeight = 0;
-            foreach (var c in allCompsForHeight)
-                if (c != null && !c.IsDead && c.CurrentMode != Companion.Mode.Hiding) liveForHeight++;
-            int companionRowsH = liveForHeight > 0 ? Mathf.Min(liveForHeight, 6) * 20 + 8 : 0;
-
-            const int W = 300;
-            int H = 118 + companionRowsH;
-            // ResourceBar(63+24+4=91) below; fixed rows keep guidance, population, and stance from overlapping.
-            var panel = new Rect(12, 91, W, H);
-
-            int innerX = (int)panel.x + 10;
-            int innerW = W - 20;
-            int y = (int)panel.y + 6;
-
-            Phase phase = Night != null ? Night.CurrentPhase : (session.Cycle != null ? session.Cycle.Phase : Phase.Day);
-            int activeZombies = Night != null ? Night.ActiveZombies : 0;
-            int wavePending = Night != null ? Night.WavePending : 0;
-            bool isBlizzard = Night != null && Night.IsBlizzard;
-            var guidance = HudGuidanceText.Build(phase, activeZombies, wavePending, isBlizzard, session.LastFoodShortage);
-
-            var guidanceOldC = GUI.contentColor;
-            GUI.contentColor = UiTheme.TextGold;
-            GUI.Label(new Rect(innerX, y, innerW, 18), guidance.Objective.DisplayText, _section);
-            y += 19;
-            GUI.contentColor = GuidanceToneColor(guidance.ImmediateRisk.Tone);
-            GUI.Label(new Rect(innerX, y, innerW, 18), guidance.ImmediateRisk.DisplayText, _labelSubtle);
-            y += 18;
-            GUI.contentColor = UiTheme.TextCream;
-            GUI.Label(new Rect(innerX, y, innerW, 20), guidance.RecommendedAction.DisplayText, _labelSubtle);
-            GUI.contentColor = guidanceOldC;
-            y += 22;
-
-            {
-                int have = RecruitableNpc.CurrentCompanionCount();
-                int cap  = RecruitableNpc.VillageCapacity();
-                var oldC = GUI.contentColor;
-                GUI.contentColor = (have >= cap) ? UiTheme.TextDanger : UiTheme.TextCream;
-                DrawHudIcon(new Rect(innerX, y, 18, 18), "population");
-                GUI.Label(new Rect(innerX + 24, y, innerW - 24, 20), $"{have}/{cap}", _section);
-                GUI.contentColor = oldC;
-                y += 22;
-            }
-
-            // 동료 스탠스 토글
-            var allComps = Object.FindObjectsByType<Companion>(FindObjectsSortMode.None);
-            int liveCount = 0;
-            Companion.Stance majority = Companion.Stance.Follow;
-            foreach (var c in allComps)
-            {
-                if (c == null || c.IsDead || c.CurrentMode == Companion.Mode.Hiding) continue;
-                liveCount++;
-                majority = c.CurrentStance;
-            }
-            string sLabel = majority switch
-            {
-                Companion.Stance.Follow => "Follow",
-                Companion.Stance.Hold => "🛡 사수",
-                Companion.Stance.Aggressive => "⚔ 공세",
-                _ => "",
-            };
-            if (UiTheme.Button(new Rect(innerX, y, innerW, 18), $"동료 {sLabel} ({liveCount})", _smallBtn, liveCount > 0))
-            {
-                var next = majority switch
-                {
-                    Companion.Stance.Follow => Companion.Stance.Hold,
-                    Companion.Stance.Hold => Companion.Stance.Aggressive,
-                    _ => Companion.Stance.Follow,
-                };
-                foreach (var c in allComps) if (c != null) c.SetStance(next);
-            }
-            y += 22;
-
-            // P2-7: 동료 개별 HP 바
-            if (liveCount > 0)
-            {
-                UiTheme.Separator(new Rect(innerX, y, innerW, 1));
-                y += 6;
-                int shown = 0;
-                foreach (var c in allComps)
-                {
-                    if (c == null || c.IsDead || c.CurrentMode == Companion.Mode.Hiding) continue;
-                    if (shown >= 6) break;
-
-                    int maxHp = c.EffectiveMaxHp();
-                    float ratio = maxHp > 0 ? Mathf.Clamp01((float)c.CurrentHp / maxHp) : 0f;
-                    Color barColor = ratio > 0.5f ? new Color(0.3f, 0.85f, 0.4f) :
-                                     ratio > 0.25f ? new Color(0.95f, 0.75f, 0.2f) :
-                                                     new Color(0.9f, 0.25f, 0.25f);
-
-                    int barW = innerW - 60;
-                    UiTheme.Rect(new Rect(innerX, y + 4, barW, 10), new Color(0.15f, 0.15f, 0.2f));
-                    UiTheme.Rect(new Rect(innerX, y + 4, (int)(barW * ratio), 10), barColor);
-
-                    var hpStyle = new GUIStyle(_labelSubtle) { fontSize = 11, alignment = TextAnchor.MiddleRight };
-                    GUI.Label(new Rect(innerX + barW + 4, y, 52, 18), $"{c.CurrentHp}/{maxHp}", hpStyle);
-                    y += 20;
-                    shown++;
-                }
-                if (liveCount > 6)
-                {
-                    var moreStyle = new GUIStyle(_labelSubtle) { fontSize = 11 };
-                    GUI.Label(new Rect(innerX, y, innerW, 16), $"+{liveCount - 6}명 더", moreStyle);
-                }
-            }
-        }
-
         // ====================================================================
         // BUILD HOTBAR (bottom-center): 6개 빌드 아이콘 버튼
         // ====================================================================
@@ -1228,180 +800,9 @@ namespace IL6
         private static ResourceCost BuildCost(BuildingKind k)
             => BuildingUpgradeRules.BuildCost(k, CostMul(k));
 
-        private void DrawBuildHotbar()
-        {
-            var session = GameSession.Instance;
-            if (session == null || Player == null) return;
-
-            int wood = session.Resources.Get(ResourceKind.Wood);
-            int stone = session.Resources.Get(ResourceKind.Stone);
-
-            bool farmAllowed = FarmBuilding.CurrentFarmCount() < FarmBuilding.MaxFarmsAllowed();
-
-            BuildSlot[] slots = {
-                new BuildSlot { Icon = "F", Name = "Campfire",
-                    CostWood = BuildCost(BuildingKind.Campfire).Wood,
-                    CostStone = BuildCost(BuildingKind.Campfire).Stone,
-                    Kind = BuildingKind.Campfire, Available = true,
-                    Color = new Color(1f, 0.55f, 0.2f) },
-                new BuildSlot { Icon = "B", Name = "Brazier",
-                    CostWood = BuildCost(BuildingKind.Brazier).Wood,
-                    CostStone = BuildCost(BuildingKind.Brazier).Stone,
-                    Kind = BuildingKind.Brazier, Available = true,
-                    Color = new Color(1f, 0.72f, 0.22f) },
-                new BuildSlot { Icon = "H", Name = "House(+4)",
-                    CostWood = BuildCost(BuildingKind.House).Wood,
-                    CostStone = BuildCost(BuildingKind.House).Stone,
-                    Kind = BuildingKind.House, Available = true,
-                    Color = new Color(0.85f, 0.6f, 0.4f) },
-                new BuildSlot { Icon = "W", Name = "Fence",
-                    CostWood = BuildCost(BuildingKind.Fence).Wood,
-                    CostStone = BuildCost(BuildingKind.Fence).Stone,
-                    Kind = BuildingKind.Fence, Available = true,
-                    Color = new Color(0.78f, 0.62f, 0.30f) },
-                new BuildSlot { Icon = "S", Name = "Storage",
-                    CostWood = BuildCost(BuildingKind.Storage).Wood,
-                    CostStone = BuildCost(BuildingKind.Storage).Stone,
-                    Kind = BuildingKind.Storage, Available = true,
-                    Color = new Color(0.55f, 0.45f, 0.3f) },
-                new BuildSlot { Icon = "G", Name = "Seed Store",
-                    CostWood = BuildCost(BuildingKind.SeedStorage).Wood,
-                    CostStone = BuildCost(BuildingKind.SeedStorage).Stone,
-                    Kind = BuildingKind.SeedStorage, Available = true,
-                    Color = new Color(0.62f, 0.52f, 0.28f) },
-                new BuildSlot { Icon = farmAllowed ? "P" : "!",
-                    Name = farmAllowed ? "Farm" : "Need Seed Store",
-                    CostWood = BuildCost(BuildingKind.Farm).Wood,
-                    CostStone = BuildCost(BuildingKind.Farm).Stone,
-                    Kind = BuildingKind.Farm, Available = farmAllowed,
-                    Color = new Color(0.5f, 0.85f, 0.35f) },
-                new BuildSlot { Icon = "T", Name = "Watchtower",
-                    CostWood = BuildCost(BuildingKind.Watchtower).Wood,
-                    CostStone = BuildCost(BuildingKind.Watchtower).Stone,
-                    Kind = BuildingKind.Watchtower, Available = true,
-                    Color = new Color(0.6f, 0.85f, 0.55f) },
-                new BuildSlot { Icon = "+", Name = "Infirmary",
-                    CostWood = BuildCost(BuildingKind.Infirmary).Wood,
-                    CostStone = BuildCost(BuildingKind.Infirmary).Stone,
-                    Kind = BuildingKind.Infirmary, Available = true,
-                    Color = new Color(0.9f, 0.95f, 0.95f) },
-                new BuildSlot { Icon = "M", Name = "Hunter Hut",
-                    CostWood = BuildCost(BuildingKind.HuntersHut).Wood,
-                    CostStone = BuildCost(BuildingKind.HuntersHut).Stone,
-                    Kind = BuildingKind.HuntersHut, Available = true,
-                    Color = new Color(0.55f, 0.4f, 0.25f) },
-                new BuildSlot { Icon = "C", Name = "Carpenter",
-                    CostWood = BuildCost(BuildingKind.Carpenter).Wood,
-                    CostStone = BuildCost(BuildingKind.Carpenter).Stone,
-                    Kind = BuildingKind.Carpenter, Available = true,
-                    Color = new Color(0.58f, 0.38f, 0.18f) },
-                new BuildSlot { Icon = "A", Name = "Blacksmith",
-                    CostWood = BuildCost(BuildingKind.Blacksmith).Wood,
-                    CostStone = BuildCost(BuildingKind.Blacksmith).Stone,
-                    Kind = BuildingKind.Blacksmith, Available = true,
-                    Color = new Color(0.9f, 0.3f, 0.15f) },
-                new BuildSlot { Icon = "R", Name = "Training",
-                    CostWood = BuildCost(BuildingKind.TrainingCamp).Wood,
-                    CostStone = BuildCost(BuildingKind.TrainingCamp).Stone,
-                    Kind = BuildingKind.TrainingCamp, Available = true,
-                    Color = new Color(0.9f, 0.42f, 0.22f) },
-                new BuildSlot { Icon = "O", Name = "Food Store",
-                    CostWood = BuildCost(BuildingKind.FoodStorage).Wood,
-                    CostStone = BuildCost(BuildingKind.FoodStorage).Stone,
-                    Kind = BuildingKind.FoodStorage, Available = true,
-                    Color = new Color(0.95f, 0.78f, 0.4f) },
-                new BuildSlot { Icon = "L", Name = "Lookout",
-                    CostWood = BuildCost(BuildingKind.LookoutPost).Wood,
-                    CostStone = BuildCost(BuildingKind.LookoutPost).Stone,
-                    Kind = BuildingKind.LookoutPost, Available = true,
-                    Color = new Color(0.55f, 0.8f, 1f) },
-                new BuildSlot { Icon = "Y", Name = "Sawmill",
-                    CostWood = BuildCost(BuildingKind.Sawmill).Wood,
-                    CostStone = BuildCost(BuildingKind.Sawmill).Stone,
-                    Kind = BuildingKind.Sawmill, Available = true,
-                    Color = new Color(0.55f, 0.36f, 0.18f) },
-                new BuildSlot { Icon = "U", Name = "Church",
-                    CostWood = BuildCost(BuildingKind.Church).Wood,
-                    CostStone = BuildCost(BuildingKind.Church).Stone,
-                    Kind = BuildingKind.Church, Available = true,
-                    Color = new Color(0.78f, 0.78f, 0.95f) },
-            };
-
-            const int CellH = 72, Gap = 4;
-            int maxPerRow = Mathf.Clamp((Screen.width - 24 + Gap) / (58 + Gap), 1, slots.Length);
-            int columns = Mathf.Min(slots.Length, maxPerRow);
-            int cellW = Mathf.Clamp((Screen.width - 24 - Gap * (columns - 1)) / columns, 58, 72);
-            int rows = Mathf.CeilToInt(slots.Length / (float)columns);
-            int y0 = Screen.height - rows * CellH - (rows - 1) * Gap - 12;
-
-            for (int i = 0; i < slots.Length; i++)
-            {
-                var s = slots[i];
-                int row = i / columns;
-                int col = i % columns;
-                int countInRow = Mathf.Min(columns, slots.Length - row * columns);
-                int totalW = cellW * countInRow + Gap * (countInRow - 1);
-                int startX = Screen.width / 2 - totalW / 2;
-                int cx = startX + col * (cellW + Gap);
-                int y = y0 + row * (CellH + Gap);
-                var r = new Rect(cx, y, cellW, CellH);
-                bool ok = s.Available && wood >= s.CostWood && stone >= s.CostStone;
-
-                // 셀 배경
-                UiTheme.Rect(r, ok ? new Color(0.07f, 0.09f, 0.14f, 0.58f) : new Color(0.08f, 0.08f, 0.1f, 0.42f));
-                // 컬러 띠 상단
-                UiTheme.Rect(new Rect(r.x, r.y, r.width, 3), new Color(s.Color.r, s.Color.g, s.Color.b, 0.72f));
-
-                // 아이콘 (큰 글자)
-                var iconStyle = new GUIStyle(_title) { fontSize = 22, alignment = TextAnchor.MiddleCenter };
-                var oldC = GUI.contentColor;
-                GUI.contentColor = ok ? Color.white : new Color(1f, 1f, 1f, 0.4f);
-                GUI.Label(new Rect(r.x, r.y + 10, r.width, 36), s.Icon, iconStyle);
-
-                // 이름
-                GUI.contentColor = ok ? UiTheme.TextCream : new Color(1f, 1f, 1f, 0.4f);
-                var nameStyle = new GUIStyle(_label) {
-                    fontSize = 11, fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter,
-                };
-                GUI.Label(new Rect(r.x, r.y + 46, r.width, 18), s.Name, nameStyle);
-
-                // 비용
-                string cost = s.CostStone > 0 ? $"{s.CostWood}W + {s.CostStone}S" : $"{s.CostWood}W";
-                GUI.contentColor = ok ? UiTheme.TextSubtle : new Color(0.5f, 0.5f, 0.5f, 0.6f);
-                var costStyle = new GUIStyle(_labelSubtle) { fontSize = 13, alignment = TextAnchor.MiddleCenter };
-                GUI.Label(new Rect(r.x, r.y + 58, r.width, 14), cost, costStyle);
-                GUI.contentColor = oldC;
-
-                // 클릭 영역 — 즉시 스폰 대신 배치 모드 진입 (땅 클릭으로 확정)
-                if (ok && GUI.Button(r, "", GUIStyle.none))
-                {
-                    _pendingBuildKind = s.Kind;
-                    Sfx.Click();
-                }
-            }
-        }
-
         // ====================================================================
         // SFX 코너 (항상 표시) + 디버그 버튼 (에디터/개발 빌드만)
         // ====================================================================
-        private void DrawSfxCorner()
-        {
-            const int W = 220, H = 34;
-            var panel = new Rect(Screen.width - W - 12, Screen.height - H - 12, W, H);
-            UiTheme.Panel(panel);
-
-            int innerX = (int)panel.x + 10;
-            int innerW = W - 20;
-            int y = (int)panel.y + 8;
-
-            GUI.Label(new Rect(innerX, y, 28, 18), "🔊", _label);
-            float vol = Sfx.Volume;
-            float newVol = GUI.HorizontalSlider(new Rect(innerX + 28, y + 5, innerW - 76, 12), vol, 0f, 1f);
-            if (Mathf.Abs(newVol - vol) > 0.005f) Sfx.Volume = newVol;
-            GUI.Label(new Rect(innerX + innerW - 40, y, 40, 18), $"{(newVol * 100):F0}%", _labelSubtle);
-        }
-
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void DrawDebugButtons()
         {
@@ -1409,14 +810,14 @@ namespace IL6
             if (session == null) return;
 
             const int W = 220, H = 68;
-            var panel = new Rect(Screen.width - W - 12, Screen.height - H - 58, W, H);
+            var panel = new Rect(MobileHudLayout.Width - W - 12, MobileHudLayout.Height - H - 58, W, H);
             UiTheme.Panel(panel);
 
             int innerX = (int)panel.x + 10;
             int innerW = W - 20;
             int y = (int)panel.y + 8;
 
-            GUI.Label(new Rect(innerX, y, innerW, 16), "DEV", _labelSubtle);
+            HudText.Label(new Rect(innerX, y, innerW, 16), "DEV", _labelSubtle);
             y += 18;
 
             int half = (innerW - 6) / 2;
@@ -1441,59 +842,37 @@ namespace IL6
         // 플레이어 또는 동료가 3.5u 안에 있어야 표시.
         private void DrawContextActionPanel()
         {
+            if (ControlsBlocked || _pendingBuildKind != null) return;
+            if (Player != null && Player.Actions != null && Player.Actions.IsBusy) return;
+            if (_resourceDetailsOpen) return;
             if (_hudMode == HudMode.Build) return;
             if (Player == null) return;
             var session = GameSession.Instance;
             if (session == null) return;
 
-            var actions = new System.Collections.Generic.List<ContextAction>();
-            AddRepairAction(actions, session);
-            AddRefuelAction(actions, session);
-            AddUpgradeAction(actions, session);
-            AddBlacksmithActions(actions, session);
-            AddFenceActions(actions, session);
-            AddFarmActions(actions);
-            AddGatherAction(actions, ResourceKind.Wood, "Chop wood");
-            AddGatherAction(actions, ResourceKind.Stone, "Mine stone");
-            DrawContextActions(actions);
+            DrawContextActions(NearbyActions());
         }
 
         private void DrawContextActions(System.Collections.Generic.List<ContextAction> actions)
         {
             if (actions == null || actions.Count == 0) return;
-            actions.Sort((a, b) => a.Priority.CompareTo(b.Priority));
-            int count = Mathf.Min(actions.Count, HudStyleConfig.ContextActionLimit);
-            var panel = HudLayout.BottomCenterContext(count);
-
-            float x = panel.x + HudStyleConfig.PanelPadding;
-            float y = panel.y + HudStyleConfig.PanelPadding;
-            float w = panel.width - HudStyleConfig.PanelPadding * 2f;
-            for (int i = 0; i < count; i++)
-            {
-                var action = actions[i];
-                var rect = new Rect(x, y, w, HudStyleConfig.ContextButtonHeight);
-                if (UiTheme.Button(rect, action.Label, _smallBtn, action.Enabled))
-                {
-                    action.Callback?.Invoke();
-                }
-                if (!string.IsNullOrEmpty(action.IconKey))
-                {
-                    DrawHudIcon(new Rect(rect.x + 6f, rect.y + 2f, 18f, 18f), action.IconKey);
-                }
-                y += HudStyleConfig.ContextButtonHeight + HudStyleConfig.PanelGap;
-            }
+            if (MobileButtonTheme.Pill(HudLayout.WorkLauncher(),$"주변 작업 · {actions.Count}",_smallBtn,true)) OpenNearbyWorkMenu();
         }
 
         private void AddRepairAction(System.Collections.Generic.List<ContextAction> actions, GameSession session)
         {
+            if (!ManualWorldInteraction.CanRepair(Player)) return;
             Building best = FindNearbyDamagedBuilding(3.5f);
             if (best == null) return;
             const int Cost = 1;
             int healAmount = Mathf.Max(1, best.MaxHp / 5);
             bool canAfford = session.Resources.Get(ResourceKind.Wood) >= Cost;
-            string label = canAfford ? $"Repair +{healAmount} HP ({Cost} Wood)" : "Need Wood to repair";
+            string label = canAfford ? $"수리 +{healAmount} HP (목재 {Cost})" : "수리: 목재 부족";
+            if (best.Kind == BuildingKind.Campfire)
+                label += $" · HP {CampfireAura.PreparedHpPercent}% 이상이면 야간 화력 +50%";
             actions.Add(new ContextAction(20, label, canAfford, () =>
             {
+                if (!ManualWorldInteraction.CanRepair(Player) || best==null) return;
                 if (session.Resources.Spend(ResourceKind.Wood, Cost))
                 {
                     best.RepairHp(healAmount);
@@ -1506,12 +885,17 @@ namespace IL6
         {
             Building best = FindNearbyUpgradeableBuilding(3.5f);
             if (best == null) return;
+            // Upgrading restores HP too: damaged fire/fence work must use the hammer.
+            if ((best.Kind==BuildingKind.Campfire || best.Kind==BuildingKind.Fence)
+                && best.CurrentHp<best.MaxHp && !ManualWorldInteraction.CanRepair(Player)) return;
             ResourceCost cost = best.NextUpgradeCost();
             bool ok = cost.CanPay(session.Resources);
             string effect = BuildingUpgradeRules.UpgradeSummary(best.Kind, best.Level + 1);
-            string label = ok ? $"Upgrade Lv.{best.Level + 1} {effect} ({cost})" : $"Need resources for Lv.{best.Level + 1} ({cost})";
+            string label = ok ? $"시설 강화 Lv.{best.Level + 1} ({cost})" : $"시설 강화: 자원 부족 ({cost})";
             actions.Add(new ContextAction(30, label, ok, () =>
             {
+                if(best==null || ((best.Kind==BuildingKind.Campfire || best.Kind==BuildingKind.Fence)
+                    && best.CurrentHp<best.MaxHp && !ManualWorldInteraction.CanRepair(Player))) return;
                 if (best.TryUpgrade(session.Resources)) Sfx.Build();
             }, "upgrade"));
         }
@@ -1550,7 +934,7 @@ namespace IL6
             const float FuelAdd = 30f;
             bool ok = session.Resources.Get(ResourceKind.Wood) >= Cost;
             int fuelPct = Mathf.RoundToInt(best.Fuel / best.MaxFuel * 100f);
-            string label = ok ? $"Refuel +{(int)FuelAdd} ({Cost} Wood) {fuelPct}%" : $"Need Wood to refuel {fuelPct}%";
+            string label = ok ? $"불 보충 +{(int)FuelAdd} (목재 {Cost})" : $"불 보충: 목재 부족 {fuelPct}%";
             actions.Add(new ContextAction(20, label, ok, () =>
             {
                 if (session.Resources.Spend(ResourceKind.Wood, Cost))
@@ -1642,6 +1026,7 @@ namespace IL6
 
         private void AddFenceActions(System.Collections.Generic.List<ContextAction> actions, GameSession session)
         {
+            if (!ManualWorldInteraction.CanRepair(Player)) return;
             if (session.Cycle == null || session.Cycle.Phase != Phase.Day) return;
             Vector3 center = new Vector3(GameConstants.VillageCenterX, GameConstants.VillageCenterY, 0f);
             if (Vector2.Distance(Player.transform.position, center) > VillageStarter.CurrentHalfSize + 2.5f) return;
@@ -1662,6 +1047,7 @@ namespace IL6
                 bool ok = wood >= repairCost;
                 actions.Add(new ContextAction(40, ok ? $"Repair fences x{damaged} ({repairCost} Wood)" : $"Need {repairCost} Wood for fences", ok, () =>
                 {
+                    if (!ManualWorldInteraction.CanRepair(Player)) return;
                     if (!session.Resources.Spend(ResourceKind.Wood, repairCost)) return;
                     int crew = FenceWorkCrew.Begin(FenceWorkCrew.JobKind.Repair, center, healAmount);
                     if (crew <= 0)
@@ -1679,6 +1065,7 @@ namespace IL6
                 bool ok = wood >= rebuildCost;
                 actions.Add(new ContextAction(40, ok ? $"Rebuild fence x{missing} ({rebuildCost} Wood)" : $"Need {rebuildCost} Wood to rebuild", ok, () =>
                 {
+                    if (!ManualWorldInteraction.CanRepair(Player)) return;
                     if (!session.Resources.Spend(ResourceKind.Wood, rebuildCost)) return;
                     int crew = FenceWorkCrew.Begin(FenceWorkCrew.JobKind.Rebuild, center, healAmount);
                     if (crew <= 0)
@@ -1796,7 +1183,7 @@ namespace IL6
             Vector3 ppos = Player.transform.position;
             foreach (var b in bs)
             {
-                if (b == null || b.CurrentHp <= 0 || b.Level >= BuildingUpgradeRules.MaxLevel) continue;
+                if (b == null || b.CurrentHp <= 0 || b.Kind == BuildingKind.Fence || b.Level >= BuildingUpgradeRules.MaxLevel) continue;
                 if (!IsAnyUnitNear(b.transform.position, range, companions)) continue;
                 float d = Vector2.Distance(ppos, b.transform.position);
                 if (d < bestDist) { bestDist = d; best = b; }
@@ -1867,8 +1254,9 @@ namespace IL6
             var cam = Camera.main;
             if (cam == null) return;
             Vector3 sp = cam.WorldToScreenPoint(best.transform.position + new Vector3(0f, 1.0f, 0f));
+            sp.x /= MobileHudLayout.Scale; sp.y /= MobileHudLayout.Scale;
             if (sp.z < 0) return;
-            float guiY = Screen.height - sp.y;
+            float guiY = MobileHudLayout.Height - sp.y;
 
             int wood = session.Resources.Get(ResourceKind.Wood);
             const int Cost = 1;
@@ -1910,15 +1298,15 @@ namespace IL6
 
             const int W = 300;
             int H = 30 + (damaged > 0 ? 26 : 0) + (missing > 0 ? 26 : 0);
-            var panel = new Rect(Screen.width / 2f - W / 2f, 112, W, H);
+            var panel = new Rect(MobileHudLayout.Width / 2f - W / 2f, 112, W, H);
             UiTheme.Panel(panel);
 
             var titleStyle = new GUIStyle(_section) { fontSize = 13, alignment = TextAnchor.MiddleCenter };
-            GUI.Label(new Rect(panel.x + 8, panel.y + 6, panel.width - 16, 18), "Fence Works", titleStyle);
+            HudText.Label(new Rect(panel.x + 8, panel.y + 6, panel.width - 16, 18), "Fence Works", titleStyle);
 
             if (FenceWorkCrew.IsActive)
             {
-                GUI.Label(new Rect(panel.x + 10, panel.y + 30, panel.width - 20, 18), "Crew is repairing the fence", _labelSubtle);
+                HudText.Label(new Rect(panel.x + 10, panel.y + 30, panel.width - 20, 18), "Crew is repairing the fence", _labelSubtle);
                 return;
             }
 
@@ -1992,7 +1380,7 @@ namespace IL6
             foreach (var b in bs)
             {
                 if (b == null || b.CurrentHp <= 0) continue;
-                if (b.Level >= BuildingUpgradeRules.MaxLevel) continue;
+                if (b.Kind == BuildingKind.Fence || b.Level >= BuildingUpgradeRules.MaxLevel) continue;
 
                 bool anyNear = Vector2.Distance(ppos, b.transform.position) <= Range;
                 if (!anyNear)
@@ -2014,8 +1402,9 @@ namespace IL6
             var cam = Camera.main;
             if (cam == null) return;
             Vector3 sp = cam.WorldToScreenPoint(best.transform.position + new Vector3(0f, 1.35f, 0f));
+            sp.x /= MobileHudLayout.Scale; sp.y /= MobileHudLayout.Scale;
             if (sp.z < 0) return;
-            float guiY = Screen.height - sp.y;
+            float guiY = MobileHudLayout.Height - sp.y;
 
             ResourceCost cost = best.NextUpgradeCost();
             bool ok = cost.CanPay(session.Resources);
@@ -2056,8 +1445,9 @@ namespace IL6
             var cam = Camera.main;
             if (cam == null) return;
             Vector3 sp = cam.WorldToScreenPoint(best.transform.position + new Vector3(0f, 1.0f, 0f));
+            sp.x /= MobileHudLayout.Scale; sp.y /= MobileHudLayout.Scale;
             if (sp.z < 0) return;
-            float guiY = Screen.height - sp.y;
+            float guiY = MobileHudLayout.Height - sp.y;
 
             int wood = session.Resources.Get(ResourceKind.Wood);
             const int Cost = 1;
@@ -2095,8 +1485,9 @@ namespace IL6
             var cam = Camera.main;
             if (cam == null) return;
             Vector3 sp = cam.WorldToScreenPoint(node.transform.position + new Vector3(0f, 1.0f, 0f));
+            sp.x /= MobileHudLayout.Scale; sp.y /= MobileHudLayout.Scale;
             if (sp.z < 0) return;
-            float guiY = Screen.height - sp.y;
+            float guiY = MobileHudLayout.Height - sp.y;
 
             // 누가 이 노드 근처에 있나 분류
             float playerDist = Vector2.Distance(Player.transform.position, node.transform.position);
@@ -2178,9 +1569,10 @@ namespace IL6
             {
                 if (farm == null) continue;
                 Vector3 sp = cam.WorldToScreenPoint(farm.transform.position + new Vector3(0f, 1.0f, 0f));
+            sp.x /= MobileHudLayout.Scale; sp.y /= MobileHudLayout.Scale;
                 if (sp.z < 0) continue;
                 float guiX = sp.x;
-                float guiY = Screen.height - sp.y;
+                float guiY = MobileHudLayout.Height - sp.y;
 
                 if (farm.HarvestReady)
                 {
@@ -2190,7 +1582,7 @@ namespace IL6
                 }
                 else
                 {
-                    GUI.Label(new Rect(guiX - 60, guiY - 26, 120, 18),
+                    HudText.Label(new Rect(guiX - 60, guiY - 26, 120, 18),
                         farm.CropLabel(), _labelSubtle);
                 }
 
@@ -2212,148 +1604,6 @@ namespace IL6
         // ====================================================================
         // 영입 다이얼로그 (하단 중앙)
         // ====================================================================
-        private void DrawRecruitDialog()
-        {
-            var npc = NearestRecruitable();
-            if (npc == null) return;
-
-            var panel = HudLayout.RecruitDialog();
-            float W = panel.width;
-            float H = panel.height;
-            UiTheme.Panel(panel);
-
-            var sr = npc.GetComponent<SpriteRenderer>();
-            var col = sr != null ? sr.color : Color.white;
-            var portrait = new Rect(panel.x + 10, panel.y + 10, 88, 88);
-            UiTheme.Rect(new Rect(portrait.x - 1, portrait.y - 1, portrait.width + 2, portrait.height + 2), UiTheme.PanelBorder);
-            UiTheme.Rect(portrait, col);
-            if (sr != null && sr.sprite != null)
-            {
-                DrawSpriteInRect(sr.sprite, InnerRect(portrait, 6f));
-            }
-
-            int tx = (int)panel.x + 106;
-            int tw = (int)panel.width - 116;
-
-            GUI.Label(new Rect(tx, panel.y + 8, tw, 20), $"{npc.DisplayNamePublic}  ({npc.Role})", _section);
-            GUI.Label(new Rect(tx, panel.y + 28, tw, 32), $"\"{npc.DialogText}\"", _labelSubtle);
-            GUI.Label(new Rect(tx, panel.y + 60, tw, 16),
-                $"\uC804\uD22C {Stars(npc.CombatRating)}  \uB18D\uC0AC {Stars(npc.FarmRating)}", _labelSubtle);
-
-            int cap = RecruitableNpc.VillageCapacity();
-            int have = RecruitableNpc.CurrentCompanionCount();
-            bool canRecruit = have < cap;
-
-            var oldC = GUI.contentColor;
-            GUI.contentColor = canRecruit ? UiTheme.TextSubtle : UiTheme.TextDanger;
-            GUI.Label(new Rect(tx, panel.y + H - 36, 120, 14), $"\uC218\uC6A9 {have}/{cap}", _labelSubtle);
-            GUI.contentColor = oldC;
-
-            string label = canRecruit ? "\uC601\uC785 (F)" : "\uAC70\uCC98 \uBD80\uC871";
-            if (UiTheme.Button(new Rect(panel.x + W - 180, panel.y + H - 34, 84, 24), label, _smallBtn, canRecruit))
-                npc.Recruit();
-            if (UiTheme.Button(new Rect(panel.x + W - 90, panel.y + H - 34, 76, 24), "\uAC70\uC808", _smallBtn))
-            {
-                // Ignore for now; walking away hides the panel.
-            }
-        }
-
-        private void ShowRecruitCutscene(string displayName, string role, string dialogText)
-        {
-            _recruitCutName = string.IsNullOrEmpty(displayName) ? "Visitor" : displayName;
-            _recruitCutRole = string.IsNullOrEmpty(role) ? "동료" : role;
-            _recruitCutDialog = string.IsNullOrEmpty(dialogText) ? "함께하겠습니다." : dialogText;
-            _recruitCutPortrait = PortraitForRole(_recruitCutRole);
-            _recruitCutLeft = 4.5f;
-            if (!_recruitCutPaused)
-            {
-                _recruitCutPrevTimeScale = Time.timeScale;
-                Time.timeScale = 0f;
-                _recruitCutPaused = true;
-            }
-        }
-
-        private void DrawRecruitCutscene()
-        {
-            if (_recruitCutLeft <= 0f)
-            {
-                EndRecruitCutscene();
-                return;
-            }
-            _recruitCutLeft -= Time.unscaledDeltaTime;
-            if (Event.current != null && Event.current.type == EventType.MouseDown)
-            {
-                EndRecruitCutscene();
-                Event.current.Use();
-                return;
-            }
-
-            float fade = Mathf.Clamp01(Mathf.Min(_recruitCutLeft, 4.5f - _recruitCutLeft) / 0.35f);
-            var oldC = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, fade);
-
-            UiTheme.Rect(new Rect(0, 0, Screen.width, Screen.height), new Color(0f, 0f, 0f, 0.48f * fade));
-
-            int panelW = Mathf.Min(880, Screen.width - 48);
-            int panelH = 210;
-            var panel = new Rect(Screen.width / 2f - panelW / 2f, Screen.height - panelH - 32, panelW, panelH);
-            UiTheme.Rect(new Rect(panel.x - 2, panel.y - 2, panel.width + 4, panel.height + 4), new Color(0.95f, 0.78f, 0.35f, 0.85f * fade));
-            UiTheme.Rect(panel, new Color(0.055f, 0.07f, 0.10f, 0.96f * fade));
-
-            float portraitW = Mathf.Min(260f, panel.width * 0.32f);
-            float portraitH = Mathf.Min(360f, Mathf.Max(150f, panel.y - 16f));
-            float portraitY = Mathf.Max(16f, panel.y - portraitH + 52f);
-            var portraitRect = new Rect(panel.x + 22, portraitY, portraitW, portraitH);
-            if (_recruitCutPortrait != null)
-                GUI.DrawTexture(InnerRect(portraitRect, 4f), _recruitCutPortrait, ScaleMode.ScaleToFit, true);
-
-            var nameStyle = new GUIStyle(_title) { fontSize = 26, alignment = TextAnchor.MiddleLeft };
-            var roleStyle = new GUIStyle(_labelSubtle) { fontSize = 16, alignment = TextAnchor.MiddleLeft };
-            var dialogStyle = new GUIStyle(_label) { fontSize = 21, wordWrap = true, alignment = TextAnchor.UpperLeft };
-            var hintStyle = new GUIStyle(_labelSubtle) { fontSize = 13, alignment = TextAnchor.MiddleRight };
-
-            float tx = panel.x + portraitW + 52f;
-            float tw = panel.width - portraitW - 82f;
-            GUI.Label(new Rect(tx, panel.y + 24, tw, 34), $"{_recruitCutName}", nameStyle);
-            GUI.Label(new Rect(tx, panel.y + 58, tw, 22), $"새 동료 · {_recruitCutRole}", roleStyle);
-            UiTheme.Separator(new Rect(tx, panel.y + 88, tw, 1));
-            GUI.Label(new Rect(tx, panel.y + 106, tw, 66), $"\"{_recruitCutDialog}\"", dialogStyle);
-            GUI.Label(new Rect(tx, panel.y + panel.height - 34, tw, 22), "클릭해서 닫기", hintStyle);
-
-            GUI.color = oldC;
-        }
-
-        private void EndRecruitCutscene()
-        {
-            _recruitCutLeft = 0f;
-            if (_recruitCutPaused)
-            {
-                bool runeModalOpen = Progression != null && Progression.LevelUpPending;
-                bool deathOpen = Player != null && Player.IsDead;
-                Time.timeScale = runeModalOpen || deathOpen ? 0f : Mathf.Max(0.0001f, _recruitCutPrevTimeScale);
-                _recruitCutPaused = false;
-            }
-        }
-
-        private Texture2D PortraitForRole(string role)
-        {
-            string key = role switch
-            {
-                "아이" => "companion-child-bust",
-                "농부" => "companion-aunt-bust",
-                "노인" => "companion-aunt-bust",
-                _ => "companion-uncle-bust",
-            };
-
-            if (SpriteBank.IsChildRole(role)) key = "companion-child-bust";
-            else if (SpriteBank.IsFemaleRole(role)) key = "companion-aunt-bust";
-
-            if (_portraitCache.TryGetValue(key, out var cached)) return cached;
-            var tex = Resources.Load<Texture2D>($"UI/portraits/{key}");
-            _portraitCache[key] = tex;
-            return tex;
-        }
-
         // ====================================================================
         // 룬 모달 / 사망 오버레이
         // ====================================================================
@@ -2361,68 +1611,17 @@ namespace IL6
         {
             if (Progression == null || !Progression.LevelUpPending)
             {
-                _runeOffer = null;
-                if (Time.timeScale == 0f && (Player == null || !Player.IsDead)) Time.timeScale = 1f;
+                _runeOffer = null; _runeDetailIndex=-1;
+                if (Time.timeScale == 0f && !_researchOpen && !_buildPaused && !_paused && !_recruitCutPaused && !_tutorialPaused && (Player == null || !Player.IsDead)) Time.timeScale = 1f;
                 return;
             }
             if (_runeOffer == null)
-                _runeOffer = Progression.PickThreeOffer((uint)(Time.frameCount + Progression.Level * 113));
-            Time.timeScale = 0f;
-
-            UiTheme.Rect(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 0.65f));
-
-            var modal = HudLayout.CenterModal(920f, 380f);
-            int W = (int)modal.width;
-
-            UiTheme.Panel(modal);
-            UiTheme.TitleBar(modal, $"  LEVEL {Progression.Level} RUNE SELECT  ", _title);
-
-            int btnW = 280, btnH = 270, gap = 20;
-            int total = btnW * 3 + gap * 2;
-            int bx = (int)modal.x + (W - total) / 2;
-            int by = (int)modal.y + 60;
-
-            var titleStyle = new GUIStyle(_weapon) { fontSize = 22, alignment = TextAnchor.MiddleCenter };
-            var bodyStyle = new GUIStyle(_label) { fontSize = 18, wordWrap = true };
-            var subStyle = new GUIStyle(_labelSubtle) { fontSize = 15, alignment = TextAnchor.MiddleCenter };
-
-            for (int i = 0; i < _runeOffer.Count; i++)
             {
-                var rune = _runeOffer[i];
-                var rect = new Rect(bx + i * (btnW + gap), by, btnW, btnH);
-                if (UiTheme.Button(rect, "", _btn))
-                {
-                    Sfx.Click();
-                    Progression.ApplyRune(rune);
-                    _runeOffer = null;
-                    return;
-                }
-                int curStacks = Progression.GetStacks(rune);
-                int next = curStacks + 1;
-                bool willMaster = next == PlayerProgression.MaxStacks;
-                string suffix = willMaster ? "  ★ MASTER" : (next == 2 ? "  +" : "");
-                string title = PlayerProgression.Title(rune) + suffix;
-
-                GUI.Label(new Rect(rect.x + 16, rect.y + 18, rect.width - 32, 32), title, titleStyle);
-
-                // P1-3: 원소 태그 배지
-                string elemTag = RuneElementTag(rune);
-                if (elemTag.Length > 0)
-                {
-                    var tagStyle = new GUIStyle(_labelSubtle) { fontSize = 13, alignment = TextAnchor.MiddleLeft };
-                    var oldC = GUI.contentColor;
-                    GUI.contentColor = RuneElementColor(rune);
-                    GUI.Label(new Rect(rect.x + 16, rect.y + 48, rect.width - 32, 20), elemTag, tagStyle);
-                    GUI.contentColor = oldC;
-                }
-
-                int stackY = elemTag.Length > 0 ? 72 : 56;
-                GUI.Label(new Rect(rect.x + 16, rect.y + stackY, rect.width - 32, 22),
-                    $"진행 {curStacks}/{PlayerProgression.MaxStacks} → {next}/{PlayerProgression.MaxStacks}", subStyle);
-                UiTheme.Separator(new Rect(rect.x + 16, rect.y + stackY + 28, rect.width - 32, 1));
-                GUI.Label(new Rect(rect.x + 16, rect.y + stackY + 40, rect.width - 32, btnH - (stackY + 50)),
-                    PlayerProgression.DescribeAt(rune, next), bodyStyle);
+                _runeOffer = Progression.PickThreeOffer((uint)(Time.frameCount + Progression.Level * 113));
+                _runeDetailIndex=-1;
             }
+            Time.timeScale=0f;InputReader.HudBlocked=true;
+            DrawRuneChoiceCards();
         }
 
         private static string RuneElementTag(RuneKind k) => k switch
@@ -2458,7 +1657,7 @@ namespace IL6
             float alpha = Mathf.Clamp01(_synergyToastTimer);
 
             const int W = 420, H = 54;
-            var toastRect = new Rect(Screen.width / 2 - W / 2, Screen.height / 2 - 130, W, H);
+            var toastRect = new Rect(MobileHudLayout.Width / 2 - W / 2, MobileHudLayout.Height / 2 - 130, W, H);
             UiTheme.Rect(toastRect, new Color(0.05f, 0.1f, 0.22f, 0.92f * alpha));
 
             var toastStyle = new GUIStyle(GUI.skin.label)
@@ -2467,7 +1666,7 @@ namespace IL6
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = new Color(1f, 0.95f, 0.3f, alpha) }
             };
-            GUI.Label(toastRect, "⚡ 원소 마스터 시너지 발동! 공격력 +50%", toastStyle);
+            HudText.Label(toastRect, "⚡ 원소 마스터 시너지 발동! 공격력 +50%", toastStyle);
         }
 
         // ====================================================================
@@ -2481,7 +1680,7 @@ namespace IL6
             var session = GameSession.Instance;
 
             const int W = 360, H = 110;
-            var panel = new Rect(Screen.width / 2 - W / 2, Screen.height / 2 - 80, W, H);
+            var panel = new Rect(MobileHudLayout.Width / 2 - W / 2, MobileHudLayout.Height / 2 - 80, W, H);
             UiTheme.Rect(panel, new Color(0.04f, 0.06f, 0.14f, 0.93f * alpha));
 
             int innerX = (int)panel.x + 20;
@@ -2493,7 +1692,7 @@ namespace IL6
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = new Color(1f, 0.85f, 0.3f, alpha) }
             };
-            GUI.Label(new Rect(innerX, y, innerW, 26), $"✅ Day {_nightSummaryDay} 생존!", dayStyle);
+            HudText.Label(new Rect(innerX, y, innerW, 26), $"✅ Day {_nightSummaryDay} 생존!", dayStyle);
             y += 30;
 
             var infoStyle = new GUIStyle(GUI.skin.label) {
@@ -2502,7 +1701,7 @@ namespace IL6
                 normal = { textColor = new Color(0.85f, 0.85f, 0.85f, alpha) }
             };
             int score = session != null ? session.Score : 0;
-            GUI.Label(new Rect(innerX, y, innerW, 22),
+            HudText.Label(new Rect(innerX, y, innerW, 22),
                 $"처치 {_nightSummaryKills}  |  총 점수 {score}", infoStyle);
             y += 26;
 
@@ -2511,19 +1710,18 @@ namespace IL6
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = new Color(0.6f, 0.7f, 0.8f, alpha * 0.8f) }
             };
-            GUI.Label(new Rect(innerX, y, innerW, 18), "잠시 후 탐험 구역으로 이동합니다...", subStyle);
+            HudText.Label(new Rect(innerX, y, innerW, 18), "잠시 후 탐험 구역으로 이동합니다...", subStyle);
         }
 
         private bool _paused;
         private float _preTimeScale = 1f;
-        private GUIStyle _pauseTitle;
 
         private void DrawPauseMenu()
         {
             // 사망/룬모달/튜토리얼이 떠 있을 때는 ESC 무시
-            bool blockedByModal = (Player != null && Player.IsDead)
+            bool blockedByModal = _researchOpen || _buildPaused || (Player != null && Player.IsDead)
                 || (Progression != null && Progression.LevelUpPending)
-                || (!_tutorialDismissed && PlayerPrefs.GetInt(TutorialPrefKey, 0) == 0);
+                || TutorialDialogueBlocking;
 
             if (Event.current != null && Event.current.type == EventType.KeyDown
                 && Event.current.keyCode == KeyCode.Escape && !blockedByModal)
@@ -2544,88 +1742,48 @@ namespace IL6
 
             if (!_paused) return;
 
-            UiTheme.Rect(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 0.7f));
+            UiTheme.Rect(new Rect(0, 0, MobileHudLayout.Width, MobileHudLayout.Height), new Color(0, 0, 0, 0.7f));
 
-            var modal = HudLayout.CenterModal(360f, 260f);
-            int W = (int)modal.width;
+            var modal = AdventureMenuLayout.Panel();
             UiTheme.Panel(modal);
-            UiTheme.TitleBar(modal, "  PAUSED  ", _title);
-
-            if (_pauseTitle == null)
+            HudText.Label(AdventureMenuLayout.Title(modal),"모험 메뉴",new GUIStyle(_title){fontSize=22});
+            UiTheme.Separator(new Rect(modal.x+24,modal.y+54,modal.width-48,1));
+            var button=new GUIStyle(_label){fontSize=16,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter};
+            if (UiTheme.Button(AdventureMenuLayout.Continue(modal), "계속하기", button))
             {
-                _pauseTitle = new GUIStyle(GUI.skin.label) {
-                    fontSize = 22, fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter,
-                    normal = { textColor = UiTheme.TextGold } };
+                ToggleMenu();Sfx.Click();return;
             }
-
-            int bx = (int)modal.x + 60;
-            int by = (int)modal.y + 60;
-            int bw = W - 120;
-
-            if (UiTheme.Button(new Rect(bx, by, bw, 38), "Continue", _btn))
-            {
-                _paused = false;
-                Time.timeScale = _preTimeScale > 0f ? _preTimeScale : 1f;
-                Sfx.Click();
-            }
-            by += 46;
-            if (UiTheme.Button(new Rect(bx, by, bw, 38), "Save Now", _btn))
+            if (UiTheme.Button(AdventureMenuLayout.Save(modal), "지금 저장", button, role: UiButtonRole.Secondary))
             {
                 if (GameSession.Instance != null) GameSession.Instance.SaveNow();
                 Sfx.Click();
             }
-            by += 46;
-            if (UiTheme.Button(new Rect(bx, by, bw, 38), "Restart", _btn))
+            if (UiTheme.Button(AdventureMenuLayout.Research(modal), "연구 목록 · 건물별 업그레이드", button, role: UiButtonRole.Secondary))
+            {OpenResearchCatalog();return;}
+            HudText.Label(AdventureMenuLayout.SettingsTitle(modal),"화면 · 소리",new GUIStyle(_section){fontSize=14,normal={textColor=UiTheme.TextGold}});
+            HudViewSettings.UiScale=DrawAdventureSetting(modal,0,"화면 UI 크기",HudViewSettings.UiScale,.8f,1f);
+            HudViewSettings.WorldZoom=DrawAdventureSetting(modal,1,"월드 확대",HudViewSettings.WorldZoom,.75f,1.4f);
+            float music=DrawAdventureSetting(modal,2,"배경음",Music.Volume,0,1);
+            if(Mathf.Abs(music-Music.Volume)>.005f)Music.Volume=music;
+            float effects=DrawAdventureSetting(modal,3,"효과음",Sfx.Volume,0,1);
+            if(Mathf.Abs(effects-Sfx.Volume)>.005f)Sfx.Volume=effects;
+            MusicCredits.Draw(AdventureMenuLayout.Credits(modal),_labelSubtle);
+            if (UiTheme.Button(AdventureMenuLayout.Restart(modal), "저장하고 로비로", button, role: UiButtonRole.Secondary))
             {
                 Sfx.Click();
                 _paused = false;
                 Time.timeScale = 1f;
-                if (GameSession.Instance != null) GameSession.Instance.HardReset();
+                if (GameSession.Instance != null) GameSession.Instance.ReturnToLobby();
             }
         }
 
-        private void DrawDeathOverlay()
+        private float DrawAdventureSetting(Rect panel,int index,string label,float value,float min,float max)
         {
-            if (Player == null || !Player.IsDead) return;
-            Time.timeScale = 0f;
-            UiTheme.Rect(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 0.92f));
-            GUI.Label(new Rect(0, Screen.height / 2 - 150, Screen.width, 100), "YOU DIED", _bigDeath);
-
-            var s = GameSession.Instance;
-            if (s != null)
-            {
-                int deathDay = s.PlayerDeathDay;
-                if (deathDay <= 0)
-                {
-                    deathDay = s.Cycle != null ? s.Cycle.Day : 1;
-                    s.MarkPlayerDied(deathDay);
-                }
-
-                var statPanel = HudLayout.CenterModal(360f, 130f);
-                UiTheme.Panel(statPanel);
-
-                int sx = (int)statPanel.x;
-                int sy = (int)statPanel.y;
-                int W = (int)statPanel.width;
-                int row = sy + 12;
-                int lineH = 22;
-                GUI.Label(new Rect(sx + 24, row, W - 48, lineH), $"생존 일수      Day {deathDay}", _section); row += lineH;
-                GUI.Label(new Rect(sx + 24, row, W - 48, lineH), $"좀비 처치      {s.TotalKills}", _section); row += lineH;
-                GUI.Label(new Rect(sx + 24, row, W - 48, lineH), $"동료 최대      {s.MaxCompanionsAtOnce}", _section); row += lineH;
-                GUI.Label(new Rect(sx + 24, row, W - 48, lineH), $"동료 손실      {s.CompanionsLost}", _section); row += lineH + 4;
-
-                var titleStyle = new GUIStyle(_title) { fontSize = 22, normal = { textColor = UiTheme.TextGold } };
-                GUI.Label(new Rect(sx, row, W, 28), $"점수  {s.Score}", titleStyle);
-            }
-
-            int bx = Screen.width / 2 - 90;
-            int by = Screen.height / 2 + 130;
-            if (UiTheme.Button(new Rect(bx, by, 180, 46), "다시 시작", _btn))
-            {
-                Time.timeScale = 1f;
-                if (GameSession.Instance != null) GameSession.Instance.HardReset();
-            }
+            var row=AdventureMenuLayout.Setting(panel,index);
+            HudText.Label(AdventureMenuLayout.SettingLabel(row),label,new GUIStyle(_label){fontSize=14,alignment=TextAnchor.MiddleLeft});
+            float result=GUI.HorizontalSlider(AdventureMenuLayout.SettingTrack(row),value,min,max);
+            HudText.Label(AdventureMenuLayout.SettingValue(row),$"{result:P0}",new GUIStyle(_label){fontSize=14,alignment=TextAnchor.MiddleRight});
+            return result;
         }
 
         // ====================================================================
@@ -2648,6 +1806,7 @@ namespace IL6
 
         private void DrawHudIcon(Rect rect, string key)
         {
+            if (ResourceIconSkin.Draw(rect,key)) return;
             var icon = HudIcon(key);
             if (icon != null)
             {
@@ -2681,8 +1840,10 @@ namespace IL6
             {
                 ResourceKind.Wood => "wood",
                 ResourceKind.Stone => "stone",
+                ResourceKind.Ore => "ore",
                 ResourceKind.Meat => "meat",
                 ResourceKind.Food => "food",
+                ResourceKind.Frostbloom => "frostbloom",
                 _ => "stone",
             };
         }
@@ -2700,14 +1861,14 @@ namespace IL6
         private void EnsureStyles()
         {
             if (_label != null) return;
-            _label = new GUIStyle(GUI.skin.label) { fontSize = 13, normal = { textColor = UiTheme.TextCream } };
-            _labelSubtle = new GUIStyle(GUI.skin.label) { fontSize = 11, normal = { textColor = UiTheme.TextSubtle } };
-            _section = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold, normal = { textColor = UiTheme.TextCream } };
-            _title = new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = UiTheme.TextGold } };
+            _label = new GUIStyle(GUI.skin.label) { fontSize = 15, normal = { textColor = UiTheme.TextCream } };
+            _labelSubtle = new GUIStyle(GUI.skin.label) { fontSize = 13, normal = { textColor = UiTheme.TextSubtle } };
+            _section = new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold, normal = { textColor = UiTheme.TextCream } };
+            _title = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = UiTheme.TextGold } };
             _weapon = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold, normal = { textColor = new Color(0.7f, 0.95f, 1f) } };
-            _bigDeath = new GUIStyle(GUI.skin.label) { fontSize = 72, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = UiTheme.TextDanger } };
-            _btn = new GUIStyle(GUI.skin.button) { fontSize = 13, fontStyle = FontStyle.Bold };
-            _smallBtn = new GUIStyle(GUI.skin.button) { fontSize = 11 };
+            _bigDeath = new GUIStyle(GUI.skin.label) { fontSize = 42, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = UiTheme.TextDanger } };
+            _btn = new GUIStyle(GUI.skin.button) { fontSize = 16, fontStyle = FontStyle.Bold };
+            _smallBtn = new GUIStyle(GUI.skin.button) { fontSize = 14 };
         }
 
         private static Companion FindNearestFreeCompanion(Vector3 center)

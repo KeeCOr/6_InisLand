@@ -1,0 +1,135 @@
+{
+  "date": "2026-11-29",
+  "roles": [
+    {
+      "key": "hunter",
+      "world": "art-source/characters/cohesion20261129/hunter_world.png",
+      "world_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-801f4c24-61ac-476c-a273-c02f1fcc1b60.png",
+      "world_sha256": "1f47f24ff7f87c85999b659c593be373a25d43ab097c4bc73e8dbc15c6b49e2b",
+      "combat": "art-source/characters/cohesion20261129/hunter_combat.png",
+      "combat_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-bad50084-3353-47c1-866f-42ebe2248374.png",
+      "combat_sha256": "7a78a5b97d65472e6522baba9224f613d05e9babb645966061d40fca8f0e8590",
+      "reviewed_side_idle_head": {
+        "runtime": "Assets/Resources/Sprites/GeneratedStatic20261014/Companions/hunter.png",
+        "crown_y": 35,
+        "covered_neck_y": 234,
+        "span_pixels": 199,
+        "method": "Visually reviewed cap/hood/fur to covered neck; excludes hanging braids. Same .4 world-unit target and .09 tolerance retained."
+      }
+    },
+    {
+      "key": "warrior",
+      "world": "art-source/characters/cohesion20261129/warrior_world.png",
+      "world_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-927bfc4d-8527-4518-b496-0bed280e3752.png",
+      "world_sha256": "aef97411bdd87eb99d1eb3ea7f4cc92af834f246cfe0a04fa9a4e247596a4749",
+      "combat": "art-source/characters/cohesion20261129/warrior_combat.png",
+      "combat_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-32e3b99d-0c52-422a-9862-8c064c8c3187.png",
+      "combat_sha256": "d9ffc34cf4d4e25b2359fc30acd989559bf7d2dc58f2ce1631050ba11020094f",
+      "reviewed_side_idle_head": {
+        "runtime": "Assets/Resources/Sprites/GeneratedStatic20261014/Companions/warrior.png",
+        "crown_y": 22,
+        "covered_neck_y": 207,
+        "span_pixels": 185,
+        "method": "Visually reviewed cap/hood/fur to covered neck; excludes hanging braids. Same .4 world-unit target and .09 tolerance retained."
+      }
+    },
+    {
+      "key": "farmer",
+      "world": "art-source/characters/cohesion20261129/farmer_world.png",
+      "world_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-16790269-c964-478a-b97d-05a8c1de5d30.png",
+      "world_sha256": "b325c7f5711350e9fc99769ec35d8d4fbf3be37d1a7ea3c7962e25bf22253401",
+      "combat": "art-source/characters/cohesion20261129/farmer_combat.png",
+      "combat_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-f0a58924-ef3b-4c14-b7c6-d50ef6b17d87.png",
+      "combat_sha256": "fa97b1774a84a09f5096ba991175ce5b04b86aebcb7d7d5b41c157da82d98477",
+      "reviewed_side_idle_head": {
+        "runtime": "Assets/Resources/Sprites/GeneratedStatic20261014/Companions/farmer.png",
+        "crown_y": 24,
+        "covered_neck_y": 225,
+        "span_pixels": 201,
+        "method": "Visually reviewed cap/hood/fur to covered neck; excludes hanging braids. Same .4 world-unit target and .09 tolerance retained."
+      }
+    },
+    {
+      "key": "cook",
+      "world": "art-source/characters/cohesion20261129/cook_world.png",
+      "world_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-3185e631-4404-4989-84e3-b7803455477c.png",
+      "world_sha256": "88a953b10284d6ff824e6b7ac1522eacf29e5febaf35ecfeaaaf37d76240a243",
+      "combat": "art-source/characters/cohesion20261129/cook_combat.png",
+      "combat_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-58cdd8cb-da3c-4460-b0f5-a8d2d6aad626.png",
+      "combat_sha256": "e5fed210d1ce6fcc43d3e77684569a8f24758122bafb7653ca90679048c82c00",
+      "reviewed_side_idle_head": {
+        "runtime": "Assets/Resources/Sprites/GeneratedStatic20261014/Companions/cook.png",
+        "crown_y": 11,
+        "covered_neck_y": 214,
+        "span_pixels": 203,
+        "method": "Visually reviewed cap/hood/fur to covered neck; excludes hanging braids. Same .4 world-unit target and .09 tolerance retained."
+      }
+    },
+    {
+      "key": "healer",
+      "world": "art-source/characters/cohesion20261129/healer_world.png",
+      "world_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-65cd0061-8d4e-4184-9b8c-7446f411d1cf.png",
+      "world_sha256": "5a5ffd99ae416b463c03e5ce89ceb16fd2225eb795d42410bd2dcea13430c3ac",
+      "combat": "art-source/characters/cohesion20261129/healer_combat.png",
+      "combat_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-5cf43c1d-3ae8-4fd0-8e0e-78e801e291b4.png",
+      "combat_sha256": "11ca8ba98100e39afdc2ec62b5505edf97112baaf2314da643b26c5a85141874",
+      "reviewed_side_idle_head": {
+        "runtime": "Assets/Resources/Sprites/GeneratedStatic20261014/Companions/healer.png",
+        "crown_y": 16,
+        "covered_neck_y": 221,
+        "span_pixels": 205,
+        "method": "Visually reviewed cap/hood/fur to covered neck; excludes hanging braids. Same .4 world-unit target and .09 tolerance retained."
+      }
+    },
+    {
+      "key": "aunt",
+      "world": "art-source/characters/cohesion20261129/aunt_world.png",
+      "world_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-518b56e0-5485-4b55-95bc-aa124d7e87e1.png",
+      "world_sha256": "5d23024c8a4935494cc172edee94cfb5b0d1661a3a57e229216921048090467f",
+      "combat": "art-source/characters/cohesion20261129/aunt_combat.png",
+      "combat_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-a2af4a72-a4cd-439e-b43f-af8073b71bc5.png",
+      "combat_sha256": "e6148b2d5dc0e1f87a453499a939c169595f8a32c80147b11710d6bd1b480060",
+      "reviewed_side_idle_head": {
+        "runtime": "Assets/Resources/Sprites/Companions/aunt.png",
+        "crown_y": 20,
+        "covered_neck_y": 214,
+        "span_pixels": 194,
+        "method": "Visually reviewed cap/hood/fur to covered neck; excludes hanging braids. Same .4 world-unit target and .09 tolerance retained."
+      }
+    },
+    {
+      "key": "uncle",
+      "world": "art-source/characters/cohesion20261129/uncle_world.png",
+      "world_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-120f7979-dcbf-4ed0-a4bf-6bad387bb9aa.png",
+      "world_sha256": "39bf8d3a4d236b4268dabaf68008f26c4517ddbeeb492e4d93f3ae130f986826",
+      "combat": "art-source/characters/cohesion20261129/uncle_combat.png",
+      "combat_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-d73eceb1-0ca3-4c36-b223-3e9dec4d4d90.png",
+      "combat_sha256": "873f2acf5c03cb279d6399b9887a55fa3053d8fe07cf210457a9d6454f1ffa86",
+      "reviewed_side_idle_head": {
+        "runtime": "Assets/Resources/Sprites/Companions/uncle.png",
+        "crown_y": 26,
+        "covered_neck_y": 220,
+        "span_pixels": 194,
+        "method": "Visually reviewed cap/hood/fur to covered neck; excludes hanging braids. Same .4 world-unit target and .09 tolerance retained."
+      }
+    },
+    {
+      "key": "child",
+      "world": "art-source/characters/cohesion20261129/child_world.png",
+      "world_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-a294912c-f51e-4a57-ae22-bf66553c1fd0.png",
+      "world_sha256": "295e6b745f3dd18b248810b9ec3f11f8421b59e8306b74c2c200c22809897920",
+      "combat": "art-source/characters/cohesion20261129/child_combat.png",
+      "combat_source": "C:\\Users\\bada\\.codex\\generated_images\\01a136b0-f26c-7091-92fa-16cd5a4ecbb7\\exec-2d215277-3d17-42d7-9c8a-c91fd6e2321f.png",
+      "combat_sha256": "a8dc75b30a2ce8cbd955bfb81613953cadd3f7e95392ed70aae94bfc07f9ffb0",
+      "reviewed_side_idle_head": {
+        "runtime": "Assets/Resources/Sprites/Companions/child.png",
+        "crown_y": 25,
+        "covered_neck_y": 220,
+        "span_pixels": 195,
+        "method": "Visually reviewed cap/hood/fur to covered neck; excludes hanging braids. Same .4 world-unit target and .09 tolerance retained."
+      }
+    }
+  ],
+  "style_reference": "Existing heroine world sprites; not the more detailed dialogue portrait",
+  "constraints": "Preserve role identities, winter clothing, direction and action phase order, actor/collider scale"
+}

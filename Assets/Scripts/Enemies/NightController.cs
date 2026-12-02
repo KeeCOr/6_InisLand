@@ -45,9 +45,28 @@ namespace IL6
         private System.Action _unsubNight;
         private System.Action _unsubDawn;
         private System.Action _unsubDay;
+        private DayNightController _boundCycle;
+        private System.Func<bool> _nightEndGuard;
+        private Zombie _activeBoss;
+        private Coroutine _bossWarningRoutine;
+        private bool _bossWarningPending;
+        public bool BossEncounterActive => CurrentPhase == Phase.Night
+            && (_bossWarningPending || (_activeBoss != null && !_activeBoss.IsDead));
+
+        private void BindCycle()
+        {
+            var cycle = GameSession.Instance != null ? GameSession.Instance.Cycle : null;
+            if (cycle == _boundCycle) return;
+            if (_boundCycle != null && _boundCycle.NightEndBlocked == _nightEndGuard) _boundCycle.NightEndBlocked = null;
+            _boundCycle = cycle;
+            if (_boundCycle == null) return;
+            _nightEndGuard = () => this != null && (BossEncounterActive || ScreenEnemyPresence.Any(Camera.main));
+            _boundCycle.NightEndBlocked = _nightEndGuard;
+        }
 
         private void Start()
         {
+            BindCycle();
             if (Player == null)
             {
                 var p = GameObject.FindWithTag("Player");
@@ -61,6 +80,7 @@ namespace IL6
 
         private void OnDestroy()
         {
+            if (_boundCycle != null && _boundCycle.NightEndBlocked == _nightEndGuard) _boundCycle.NightEndBlocked = null;
             _unsubEvening?.Invoke();
             _unsubNight?.Invoke();
             _unsubDawn?.Invoke();
@@ -73,6 +93,37 @@ namespace IL6
         public int KillsThisNight { get; private set; }
         public int BossKillThreshold = 25;
         private bool _bossSpawnedThisNight;
+        public SavedNight CaptureSave()
+        {
+            var enemies=new List<SavedEnemy>();
+            foreach(var z in Object.FindObjectsByType<Zombie>(FindObjectsSortMode.None))if(!z.IsDead)enemies.Add(z.CaptureSave(z==_activeBoss));
+            return new SavedNight{phase=CurrentPhase,pending=_pendingSpawns,kills=KillsThisNight,spawnTimer=_spawnTimer,blizzard=IsBlizzard,bossNight=IsBossNight,
+                bossSpawned=_bossSpawnedThisNight,warningPending=_bossWarningPending,warningRemaining=BossWarningRemaining,blizzardAccum=_blizzardDmgAccum,rng=_rng.State,enemies=enemies.ToArray()};
+        }
+        public void RestoreSave(SavedNight save,Phase phase)
+        {
+            if(_bossWarningRoutine!=null)StopCoroutine(_bossWarningRoutine);
+            _bossWarningRoutine=null;_bossWarningPending=false;_activeBoss=null;_tracked.Clear();
+            foreach(var old in Object.FindObjectsByType<Zombie>(FindObjectsSortMode.None))
+            {old.gameObject.SetActive(false);Destroy(old.gameObject);}
+            BindCycle();CurrentPhase=phase;
+            if(save==null)return;
+            _pendingSpawns=save.pending;KillsThisNight=save.kills;_spawnTimer=save.spawnTimer;IsBlizzard=save.blizzard;IsBossNight=save.bossNight;
+            _bossSpawnedThisNight=save.bossSpawned;_rng.State=save.rng;_blizzardDmgAccum=save.blizzardAccum;
+            if(phase!=Phase.Night)return;
+            var sprites=new[]{SpriteBank.QuadrupedRobot(),SpriteBank.Zombie(),SpriteBank.BossFrostZombie(),SpriteBank.BossWinterKnight(),SpriteBank.BossIronGiant(),SpriteBank.BossFrostLich()};
+            foreach(var item in save.enemies??System.Array.Empty<SavedEnemy>())
+            {
+                var go=new GameObject(item.name);go.transform.position=item.position;go.transform.localScale=item.scale;
+                var sr=go.AddComponent<SpriteRenderer>();sr.color=item.color;sr.sortingOrder=8;
+                foreach(var sprite in sprites)if(sprite!=null && sprite.name==item.sprite){sr.sprite=sprite;break;}
+                var rb=go.AddComponent<Rigidbody2D>();rb.gravityScale=0;rb.freezeRotation=true;go.AddComponent<CircleCollider2D>().radius=item.boss?.45f:.4f;
+                var z=go.AddComponent<Zombie>();z.RestoreSave(item);_tracked.Add(z);if(item.boss)_activeBoss=z;
+                go.AddComponent<HpBarUi>().Zombie=z;
+            }
+            _activeZombies=_tracked.Count;
+            if(save.warningPending)_bossWarningRoutine=StartCoroutine(BossWarningThenSpawn(GameSession.Instance.Cycle.Day,save.warningRemaining));
+        }
 
         public void StartNight(int day)
         {
@@ -86,7 +137,7 @@ namespace IL6
             _bossSpawnedThisNight = false;
             Sfx.NightHowl();
             CameraFollow.Shake(0.35f, 0.6f);
-            if (IsBossNight) { Sfx.Boss(); CameraFollow.Shake(0.7f, 1.2f); _bossSpawnedThisNight = true; StartCoroutine(BossWarningThenSpawn(day)); }
+            if (IsBossNight) { Sfx.Boss(); CameraFollow.Shake(0.7f, 1.2f); _bossSpawnedThisNight = true; _bossWarningRoutine = StartCoroutine(BossWarningThenSpawn(day)); }
         }
 
         /// <summary>좀비가 죽을 때 GameSession.OnZombieKilled 와 함께 호출됨.</summary>
@@ -100,13 +151,14 @@ namespace IL6
                 _bossSpawnedThisNight = true;
                 int day = GameSession.Instance != null ? GameSession.Instance.Cycle.Day : 1;
                 Sfx.Boss(); CameraFollow.Shake(0.7f, 1.2f);
-                StartCoroutine(BossWarningThenSpawn(day));
+                _bossWarningRoutine = StartCoroutine(BossWarningThenSpawn(day));
             }
         }
 
-        private System.Collections.IEnumerator BossWarningThenSpawn(int day)
+        private System.Collections.IEnumerator BossWarningThenSpawn(int day,float remaining=3f)
         {
-            BossWarningRemaining = 3f;
+            _bossWarningPending = true;
+            BossWarningRemaining = remaining;
             while (BossWarningRemaining > 0f)
             {
                 BossWarningRemaining -= Time.deltaTime;
@@ -114,11 +166,12 @@ namespace IL6
             }
             BossWarningRemaining = 0f;
             SpawnBoss(day);
+            _bossWarningPending = false;
         }
 
         private void SpawnBoss(int day)
         {
-            if (Player == null) return;
+            if (Player == null || CurrentPhase != Phase.Night) return;
             Vector3 spawnPos = PickOutsideVillageSpawnPos(rngBased: false);
 
             var go = new GameObject($"Boss_d{day}");
@@ -136,6 +189,7 @@ namespace IL6
             col.radius = 0.45f;
 
             var zombie = go.AddComponent<Zombie>();
+            _activeBoss = zombie;
             zombie.InitHp(100 + day * 100);
             zombie.VariantDamageBonus = 18 + (day - 1) * 2;
             zombie.MoveSpeedMul = 1f + Mathf.Min((day - 1) * 0.02f, 0.5f);
@@ -169,6 +223,11 @@ namespace IL6
 
         public void EndNight()
         {
+            if (_bossWarningRoutine != null) StopCoroutine(_bossWarningRoutine);
+            _bossWarningRoutine = null;
+            _bossWarningPending = false;
+            BossWarningRemaining = 0f;
+            _activeBoss = null;
             _pendingSpawns = 0;
             IsBlizzard = false;
             foreach (var z in _tracked)
@@ -187,6 +246,7 @@ namespace IL6
 
         private void Update()
         {
+            BindCycle();
             _tracked.RemoveAll(z => z == null);
             _activeZombies = _tracked.Count;
 
@@ -210,6 +270,9 @@ namespace IL6
 
             if (CurrentPhase != Phase.Night) return;
             if (Player == null) return;
+            // Once the timer expires, finish visible combat without feeding new waves.
+            if (_boundCycle != null && _boundCycle.Phase == Phase.Night
+                && _boundCycle.ElapsedInPhase >= _boundCycle.PhaseDurationSec) return;
 
             // 무한 웨이브 — 활성 좀비 0 이고 대기열도 0 이면 새 웨이브 보충 (점점 커짐)
             if (_activeZombies == 0 && _pendingSpawns <= 0)
@@ -360,7 +423,7 @@ namespace IL6
                     zombie.RangedDamage = 6 + dayDmgBonus;
                     break;
                 default:
-                    tint = new Color(0.6f, 0.2f, 0.22f);
+                    tint = Color.white;
                     zombie.MoveSpeedMul = daySpeedMul;
                     zombie.InitHp(dayBaseHp);
                     zombie.VariantDamageBonus = dayDmgBonus;
@@ -368,7 +431,7 @@ namespace IL6
             }
             go.transform.localScale = Vector3.one * scale;
 
-            var zombieSpr = SpriteBank.Zombie();
+            var zombieSpr = variant == Variant.Normal ? SpriteBank.QuadrupedRobot() : SpriteBank.Zombie();
             if (zombieSpr != null) { sr.sprite = zombieSpr; sr.color = tint; }
 
             var cf = go.AddComponent<ColorFallback>();
@@ -381,7 +444,7 @@ namespace IL6
 
             var hp = go.AddComponent<HpBarUi>();
             hp.Zombie = zombie;
-            hp.Offset = new Vector2(0f, 0.6f);
+            hp.Offset = new Vector2(0f, variant == Variant.Normal ? 0.95f : 0.6f);
             hp.Size = new Vector2(0.7f, 0.1f);
             hp.BgColor = new Color(0.05f, 0.05f, 0.08f, 0.9f);
             hp.FillColor = new Color(0.85f, 0.25f, 0.25f);

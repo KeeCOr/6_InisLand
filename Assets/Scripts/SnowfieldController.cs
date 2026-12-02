@@ -29,9 +29,12 @@ namespace IL6
                 Debug.LogError("[Snowfield] GameSession not found. Add it to BootScene.");
                 return;
             }
+            _session.enabled=true;
+            InputReader.HudBlocked=false;
 
             Vector3 villageCenter = new Vector3(GameConstants.VillageCenterX, GameConstants.VillageCenterY, 0);
-            if (Player != null) Player.transform.position = villageCenter;
+            if (Player != null) Player.transform.position = villageCenter + new Vector3(0f,-2.5f,0f);
+            SnowFootprintField.Ensure();
             if (Gather != null)
             {
                 Gather.Player = Player;
@@ -49,7 +52,15 @@ namespace IL6
             }
 
             // 마을 자리에 모닥불 + 울타리 링 자동 스폰 (이미 있으면 스킵)
-            VillageStarter.SpawnStarterVillage(villageCenter);
+            if(!_session.HasSavedWorld)VillageStarter.SpawnStarterVillage(villageCenter);
+            VillageSquareLayout.MoveNaturalResourcesToOutskirts(villageCenter, VillageStarter.CurrentHalfSize);
+            if(_session.StoryVillageRuined) StoryVillageRuins.Apply();
+            var ground=GameObject.Find("Ground");
+            if(ground!=null && ground.GetComponent<SpriteRenderer>()!=null)
+            {
+                var coverage=ground.GetComponent<GroundCoverage>() ?? ground.AddComponent<GroundCoverage>();
+                coverage.View=MainCamera;
+            }
 
             // 매일 아침마다 마을 근처에 영입 가능한 NPC 1명 스폰
             _unsubDailyNpc = EventBus.Instance.Subscribe<DayStartedPayload>(p =>
@@ -75,6 +86,13 @@ namespace IL6
             foreach (var a in preAnimals)
                 if (a != null && Vector2.Distance(a.transform.position, villageCenter) < ClearRadius)
                     Destroy(a.gameObject);
+            // Restore after authored companions are removed; no recruitment/day events on load.
+            if(_session.HasSavedWorld)
+            {
+                foreach(var b in Object.FindObjectsByType<Building>(FindObjectsSortMode.None))
+                {b.gameObject.SetActive(false);Destroy(b.gameObject);}
+            }
+            _session.RestoreWorld(Player);
             // PlayerDied 이벤트는 SimpleHud 의 Death overlay 가 처리.
         }
 
@@ -90,7 +108,7 @@ namespace IL6
         {
             if (_session == null || GameSession.Instance != _session) _session = GameSession.Instance;
             if (_session == null || _session.Cycle == null) return;
-            _session.Cycle.Update(Time.deltaTime);
+            _session.Cycle.Update(DayActionTime.Delta(_session.Cycle.Phase,Player,Time.deltaTime));
 
             if (Player != null && Player.IsDead && !_diedEmitted)
             {

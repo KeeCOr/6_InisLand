@@ -26,9 +26,12 @@ namespace IL6
         private float _attackCooldown;
         private float _poisonTick;
         private Transform _player;
+        private CharacterFacing _facing=CharacterFacing.Right;
 
         private void Awake()
         {
+            ActorBodyCollision.Configure(gameObject,true);
+            YSort.Ensure(gameObject);
             _rb = GetComponent<Rigidbody2D>();
             _rb.gravityScale = 0f;
             _rb.freezeRotation = true;
@@ -54,6 +57,18 @@ namespace IL6
         public int RangedDamage = 6;
         public float RangedCooldown = 1.5f;
         private float _rangedCd;
+        public SavedEnemy CaptureSave(bool boss)
+        {
+            return new SavedEnemy{name=name,position=transform.position,scale=transform.localScale,sprite=_sr!=null && _sr.sprite!=null?_sr.sprite.name:"",color=_sr!=null?_baseColor:Color.white,
+                boss=boss,ranged=IsRanged,hp=CurrentHp,maxHp=MaxHp,damage=VariantDamageBonus,rangedDamage=RangedDamage,speed=MoveSpeedMul,sight=SightRange,
+                range=RangedRange,cooldown=RangedCooldown,attackTimer=_attackCooldown,rangedTimer=_rangedCd,poison=PoisonRemainingSec,poisonDps=PoisonDps,poisonTick=_poisonTick,slow=SlowRemainingSec};
+        }
+        public void RestoreSave(SavedEnemy save)
+        {
+            MaxHp=Mathf.Max(1,save.maxHp);CurrentHp=Mathf.Clamp(save.hp,1,MaxHp);VariantDamageBonus=save.damage;RangedDamage=save.rangedDamage;MoveSpeedMul=save.speed;SightRange=save.sight;
+            IsRanged=save.ranged;RangedRange=save.range;RangedCooldown=save.cooldown;_attackCooldown=save.attackTimer;_rangedCd=save.rangedTimer;
+            PoisonRemainingSec=save.poison;PoisonDps=save.poisonDps;_poisonTick=save.poisonTick;SlowRemainingSec=save.slow;
+        }
 
         public void ApplyPoison(float duration, int dps)
         {
@@ -112,12 +127,14 @@ namespace IL6
         private void FixedUpdate()
         {
             if (IsDead) { _rb.velocity = Vector2.zero; return; }
+            if (MeleeKnockback.IsActive(gameObject)) return;
 
             Transform target = FindNearestTarget();
             if (target == null) { _rb.velocity = Vector2.zero; return; }
 
             // 경로 차단 체크 — 좀비와 타겟 사이에 Building 이 있으면 그 건물을 우선 부숨
             Transform pathTarget = ResolveBlockedTarget(target);
+            _facing=EnemyFacingVisual.Apply(_sr,pathTarget.position-transform.position,_facing);
 
             float slowMul = SlowRemainingSec > 0f ? 0.5f : 1f;
             float dist = Vector2.Distance(transform.position, pathTarget.position);
@@ -247,7 +264,7 @@ namespace IL6
 
         public void TakeDamage(int amount)
         {
-            if (IsDead) return;
+            if (IsDead || amount <= 0) return;
             CurrentHp = Mathf.Max(0, CurrentHp - amount);
             GameFeel.HitFlash(this, _sr);
             GameFeel.FloatText(transform.position, $"-{amount}",
@@ -256,7 +273,8 @@ namespace IL6
             if (Time.unscaledTime - _lastHitSfxAt > 0.05f)
             {
                 _lastHitSfxAt = Time.unscaledTime;
-                Sfx.Hit();
+                Sfx.Impact(ImpactMaterial.Metal);
+                GameFeel.MaterialImpact(transform.position, ImpactMaterial.Metal);
             }
             if (CurrentHp <= 0)
             {

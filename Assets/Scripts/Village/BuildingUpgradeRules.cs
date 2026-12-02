@@ -8,13 +8,15 @@ namespace IL6
         public readonly int Stone;
         public readonly int Food;
         public readonly int Frostbloom;
+        public readonly int Ore;
 
-        public ResourceCost(int wood, int stone = 0, int food = 0, int frostbloom = 0)
+        public ResourceCost(int wood, int stone = 0, int food = 0, int frostbloom = 0, int ore = 0)
         {
             Wood = wood;
             Stone = stone;
             Food = food;
             Frostbloom = frostbloom;
+            Ore = ore;
         }
 
         public bool CanPay(ResourceStore store)
@@ -23,7 +25,8 @@ namespace IL6
             return store.Get(ResourceKind.Wood) >= Wood
                 && store.Get(ResourceKind.Stone) >= Stone
                 && store.Get(ResourceKind.Food) >= Food
-                && store.Get(ResourceKind.Frostbloom) >= Frostbloom;
+                && store.Get(ResourceKind.Frostbloom) >= Frostbloom
+                && store.Get(ResourceKind.Ore) >= Ore;
         }
 
         public bool Pay(ResourceStore store)
@@ -33,6 +36,7 @@ namespace IL6
             if (Stone > 0 && !store.Spend(ResourceKind.Stone, Stone)) return false;
             if (Food > 0 && !store.Spend(ResourceKind.Food, Food)) return false;
             if (Frostbloom > 0 && !store.Spend(ResourceKind.Frostbloom, Frostbloom)) return false;
+            if (Ore > 0 && !store.Spend(ResourceKind.Ore, Ore)) return false;
             return true;
         }
 
@@ -43,6 +47,7 @@ namespace IL6
             Append(ref s, Stone, "S");
             Append(ref s, Food, "F");
             Append(ref s, Frostbloom, "Fb");
+            Append(ref s, Ore, "Ore");
             return string.IsNullOrEmpty(s) ? "0" : s;
         }
 
@@ -97,6 +102,8 @@ namespace IL6
 
         public static ResourceCost BuildCost(BuildingKind kind, float duplicateMultiplier)
         {
+            // Fence segments stay affordable even when the starting village already has a full ring.
+            if (kind == BuildingKind.Fence) return new ResourceCost(1,0);
             return new ResourceCost(
                 Mathf.RoundToInt(BaseWoodCost(kind) * duplicateMultiplier),
                 Mathf.RoundToInt(BaseStoneCost(kind) * duplicateMultiplier)
@@ -169,14 +176,14 @@ namespace IL6
 
         public static float FenceHpMultiplier()
         {
-            int carpenter = HighestLevel(BuildingKind.Carpenter);
-            return 1f + 0.5f * carpenter;
+            // Carpenter research still adds 20 HP per tier when base durability changes.
+            return 1f + 20f * VillageResearch.ActiveLevel(ResearchId.Fence) / Mathf.Max(1,BalanceConfig.Instance.FenceHp);
         }
 
         public static float CropYieldMultiplier()
         {
             int seedStorage = HighestLevel(BuildingKind.SeedStorage);
-            return 1f + 0.15f * seedStorage;
+            return 1f + 0.15f * seedStorage + .15f * VillageResearch.ActiveLevel(ResearchId.Crops);
         }
 
         public const int FoodStorageCapPerLevel = 40;
@@ -184,7 +191,7 @@ namespace IL6
         public static float TrainingDamageMultiplier()
         {
             int training = HighestLevel(BuildingKind.TrainingCamp);
-            return 1f + 0.10f * training;
+            return 1f + 0.10f * training + .10f * VillageResearch.ActiveLevel(ResearchId.Combat);
         }
 
         public static int FoodStorageCapBonus()
@@ -202,19 +209,19 @@ namespace IL6
         public static float LookoutVisionRadius()
         {
             int lookout = HighestLevel(BuildingKind.LookoutPost);
-            return lookout <= 0 ? 0f : 4.5f + 0.6f * (lookout - 1);
+            return lookout <= 0 ? 0f : 4.5f + 0.6f * (lookout - 1) + .5f * VillageResearch.ActiveLevel(ResearchId.Vision);
         }
 
         public static float SawmillWoodYieldMultiplier()
         {
             int sawmill = HighestLevel(BuildingKind.Sawmill);
-            return 1f + 0.15f * sawmill;
+            return 1f + 0.15f * sawmill + .15f * VillageResearch.ActiveLevel(ResearchId.Lumber);
         }
 
         public static float ChurchMoraleLossReductionChance()
         {
             int church = HighestLevel(BuildingKind.Church);
-            return church <= 0 ? 0f : Mathf.Clamp01(0.20f + 0.10f * (church - 1));
+            return church <= 0 ? 0f : Mathf.Clamp01(0.20f + 0.10f * (church - 1) + .05f * VillageResearch.ActiveLevel(ResearchId.Morale));
         }
 
         public static int ReduceMoraleLoss(int baseLoss, uint seed)
@@ -236,7 +243,7 @@ namespace IL6
         public static string UpgradeSummary(BuildingKind kind, int nextLevel) => kind switch
         {
             BuildingKind.SeedStorage => $"작물 해금/수확 +{nextLevel * 15}%",
-            BuildingKind.Carpenter => $"울타리 HP +{nextLevel * 50}%",
+            BuildingKind.Carpenter => "시설 내구도 증가 · 울타리는 보강 연구로 강화",
             BuildingKind.Brazier => "열/시야/화염 피해 증가",
             BuildingKind.Blacksmith => "열원 강화 + 장비 테크 기반",
             BuildingKind.TrainingCamp => $"동료 공격력 +{nextLevel * 10}%",
@@ -245,7 +252,7 @@ namespace IL6
             BuildingKind.Sawmill => $"목재 채집 +{nextLevel * 15}%",
             BuildingKind.Church => $"Morale protection {20 + (nextLevel - 1) * 10}% / high morale efficiency +{nextLevel * 5}%",
             BuildingKind.Farm => "수확량/농부/성장 개선",
-            BuildingKind.Fence => "내구도 증가",
+            BuildingKind.Fence => "목공소에서 울타리 보강 연구",
             BuildingKind.Campfire => "열/시야/연료량 증가",
             _ => "HP와 기능 효율 증가",
         };

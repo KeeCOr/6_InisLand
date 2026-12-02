@@ -12,6 +12,7 @@ namespace IL6
         public int day = 1;
         public Phase phase = Phase.Day;
         public float elapsedInPhase;
+        public float duration, levelMultiplier;
     }
 
     /// <summary>
@@ -25,6 +26,7 @@ namespace IL6
         public int Day { get; private set; } = 1;
         public Phase Phase { get; private set; } = Phase.Day;
         public float ElapsedInPhase { get; private set; }
+        public Func<bool> NightEndBlocked { get; set; }
 
         /// <summary>레벨이 오를수록 낮/밤 길이가 늘어남 — PlayerProgression 가 갱신.
         /// 단, 현재 페이즈 길이는 PhaseLockedDuration 에 진입 시점 값으로 캐시 — 도중 변경되어도 영향 X.</summary>
@@ -46,6 +48,11 @@ namespace IL6
             ElapsedInPhase += dt;
             while (ElapsedInPhase >= _phaseLockedDuration)
             {
+                if (Phase == Phase.Night && NightEndBlocked != null && NightEndBlocked())
+                {
+                    ElapsedInPhase = _phaseLockedDuration;
+                    return;
+                }
                 ElapsedInPhase -= _phaseLockedDuration;
                 Advance();
                 _phaseLockedDuration = ComputeDuration(Phase);
@@ -57,6 +64,7 @@ namespace IL6
             day = Day,
             phase = Phase,
             elapsedInPhase = ElapsedInPhase,
+            duration = PhaseDurationSec,levelMultiplier = LevelDurationMul,
         };
 
         public void Restore(DayNightSnapshot snap)
@@ -65,7 +73,8 @@ namespace IL6
             Day = snap.day;
             Phase = snap.phase;
             ElapsedInPhase = snap.elapsedInPhase;
-            _phaseLockedDuration = ComputeDuration(Phase);
+            if(snap.levelMultiplier>0)LevelDurationMul=snap.levelMultiplier;
+            _phaseLockedDuration = snap.duration>0?snap.duration:ComputeDuration(Phase);
         }
 
         private float ComputeDuration(Phase p)

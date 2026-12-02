@@ -4,6 +4,8 @@ namespace IL6
 {
     public static class HudLayout
     {
+        public static Rect WorkLauncher() => WorkLauncher(MobileHudLayout.Width,MobileHudLayout.Height);
+        public static Rect WorkLauncher(float width,float height) => new Rect(width/2-90,height-62,180,48);
         public static Rect TopLeftStatus()
         {
             return new Rect(
@@ -17,7 +19,7 @@ namespace IL6
         {
             float h = HudStyleConfig.PanelPadding * 2f + rows * HudStyleConfig.ResourceCellHeight;
             return new Rect(
-                Screen.width - HudStyleConfig.ResourcePanelWidth - HudStyleConfig.Margin,
+                MobileHudLayout.Width - HudStyleConfig.ResourcePanelWidth - HudStyleConfig.Margin,
                 HudStyleConfig.Margin,
                 HudStyleConfig.ResourcePanelWidth,
                 h);
@@ -39,7 +41,7 @@ namespace IL6
                 + count * HudStyleConfig.ContextButtonHeight
                 + (count - 1) * HudStyleConfig.PanelGap;
             return new Rect(
-                Screen.width / 2f - HudStyleConfig.ContextPanelWidth / 2f,
+                MobileHudLayout.Width / 2f - HudStyleConfig.ContextPanelWidth / 2f,
                 HudStyleConfig.BottomSafeY(h),
                 HudStyleConfig.ContextPanelWidth,
                 h);
@@ -48,8 +50,8 @@ namespace IL6
         public static Rect BuildHotbar()
         {
             return new Rect(
-                Screen.width / 2f - HudStyleConfig.BuildHotbarWidth / 2f,
-                Screen.height - HudStyleConfig.BuildHotbarHeight - HudStyleConfig.Margin,
+                MobileHudLayout.Width / 2f - HudStyleConfig.BuildHotbarWidth / 2f,
+                MobileHudLayout.Height - HudStyleConfig.BuildHotbarHeight - HudStyleConfig.Margin,
                 HudStyleConfig.BuildHotbarWidth,
                 HudStyleConfig.BuildHotbarHeight);
         }
@@ -57,19 +59,25 @@ namespace IL6
         public static Rect RecruitDialog()
         {
             return new Rect(
-                Screen.width / 2f - HudStyleConfig.RecruitDialogWidth / 2f,
-                Screen.height - HudStyleConfig.RecruitDialogHeight - HudStyleConfig.Margin,
-                HudStyleConfig.RecruitDialogWidth,
-                HudStyleConfig.RecruitDialogHeight);
+                MobileHudLayout.Width / 2f - 280,
+                MobileHudLayout.Height - 400,
+                560,
+                190);
+        }
+
+        public static Rect CatalogCard(int index)
+        {
+            var modal=CenterModal(760,450);
+            return new Rect(modal.x+14+(index%5)*148,modal.y+64+(index/5)*82,140,74);
         }
 
         public static Rect CenterModal(float width = 0f, float height = 0f)
         {
-            float maxW = Mathf.Max(1f, Screen.width - HudStyleConfig.Margin * 2f);
-            float maxH = Mathf.Max(1f, Screen.height - HudStyleConfig.Margin * 2f);
+            float maxW = Mathf.Max(1f, MobileHudLayout.Width - HudStyleConfig.Margin * 2f);
+            float maxH = Mathf.Max(1f, MobileHudLayout.Height - HudStyleConfig.Margin * 2f);
             float w = Mathf.Min(width > 0f ? width : HudStyleConfig.ModalWidth, maxW);
             float h = Mathf.Min(height > 0f ? height : HudStyleConfig.ModalHeight, maxH);
-            return new Rect(Screen.width / 2f - w / 2f, Screen.height / 2f - h / 2f, w, h);
+            return new Rect(MobileHudLayout.Width / 2f - w / 2f, MobileHudLayout.Height / 2f - h / 2f, w, h);
         }
     }
 }

@@ -5,7 +5,7 @@ using IL6.Events;
 
 namespace IL6
 {
-    public enum ResourceKind { Wood, Meat, Food, Frostbloom, Stone }
+    public enum ResourceKind { Wood, Meat, Food, Frostbloom, Stone, Ore }
 
     [Serializable]
     public class ResourceSnapshot
@@ -15,6 +15,7 @@ namespace IL6
         public int food;
         public int frostbloom;
         public int stone;
+        public int ore;
 
         public int Get(ResourceKind k) => k switch
         {
@@ -23,6 +24,7 @@ namespace IL6
             ResourceKind.Food => food,
             ResourceKind.Frostbloom => frostbloom,
             ResourceKind.Stone => stone,
+            ResourceKind.Ore => ore,
             _ => 0,
         };
 
@@ -35,6 +37,7 @@ namespace IL6
                 case ResourceKind.Food: food = v; break;
                 case ResourceKind.Frostbloom: frostbloom = v; break;
                 case ResourceKind.Stone: stone = v; break;
+                case ResourceKind.Ore: ore = v; break;
             }
         }
     }
@@ -52,11 +55,19 @@ namespace IL6
             { ResourceKind.Meat, 100 },
             { ResourceKind.Food, 100 },
             { ResourceKind.Frostbloom, 50 },
+            { ResourceKind.Ore, 100 },
         };
         public event Action<ResourceKind, int, int> OnChanged; // kind, delta, total
+        public void RestoreCaps(int[] caps)
+        {
+            if(caps==null)return;
+            foreach(ResourceKind k in Enum.GetValues(typeof(ResourceKind)))
+                if((int)k<caps.Length)_caps[k]=Mathf.Max(0,caps[(int)k]-(k==ResourceKind.Food?40*VillageResearch.ActiveLevel(ResearchId.FoodCapacity):0));
+        }
 
         public int Get(ResourceKind k) => _totals.Get(k);
-        public int GetCap(ResourceKind k) => _caps.TryGetValue(k, out var v) ? v : 100;
+        public int GetCap(ResourceKind k) => (_caps.TryGetValue(k, out var v) ? v : 100)
+            + (k == ResourceKind.Food ? 40 * VillageResearch.ActiveLevel(ResearchId.FoodCapacity) : 0);
         public void IncreaseCap(int delta) { foreach (var k in new[] { ResourceKind.Wood, ResourceKind.Stone, ResourceKind.Meat, ResourceKind.Food }) _caps[k] += delta; }
         public void IncreaseCap(ResourceKind kind, int delta)
         {
@@ -95,6 +106,7 @@ namespace IL6
                 food = _totals.food,
                 frostbloom = _totals.frostbloom,
                 stone = _totals.stone,
+                ore = _totals.ore,
             };
         }
 
@@ -106,6 +118,7 @@ namespace IL6
             _totals.food = snap.food;
             _totals.frostbloom = snap.frostbloom;
             _totals.stone = snap.stone;
+            _totals.ore = snap.ore;
         }
     }
 }

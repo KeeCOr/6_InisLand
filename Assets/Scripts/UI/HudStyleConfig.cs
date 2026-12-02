@@ -17,7 +17,7 @@ namespace IL6
         public const float BottomVillageHeight = 142f;
 
         public const float ContextPanelWidth = 390f;
-        public const float ContextButtonHeight = 26f;
+        public const float ContextButtonHeight = 44f;
         public const int ContextActionLimit = 3;
 
         public const float BuildHotbarWidth = 520f;
@@ -34,9 +34,9 @@ namespace IL6
         public const float IconLarge = 32f;
 
         public static float BottomSafeY(float height)
-            => Mathf.Max(Margin, Screen.height - height - Margin);
+            => Mathf.Max(Margin, MobileHudLayout.Height - height - Margin);
 
         public static float ClampPanelX(float x, float width)
-            => Mathf.Clamp(x, Margin, Mathf.Max(Margin, Screen.width - width - Margin));
+            => Mathf.Clamp(x, Margin, Mathf.Max(Margin, MobileHudLayout.Width - width - Margin));
     }
 }

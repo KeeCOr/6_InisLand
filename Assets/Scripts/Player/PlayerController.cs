@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace IL6
 {
@@ -9,10 +9,19 @@ namespace IL6
     [RequireComponent(typeof(InputReader))]
     public sealed class PlayerController : MonoBehaviour
     {
-        [SerializeField] private float doorInteractDistance = 1.5f;
+        [SerializeField] private float doorInteractDistance = 2.2f;
+        public Door NearbyDoor
+        {
+            get { var door=Door.FindNearest(transform.position); return door!=null && door.IsNear(transform.position,doorInteractDistance) ? door : null; }
+        }
         public int CurrentHp { get; private set; }
         public int MaxHp { get; private set; }
         public bool IsDead => CurrentHp <= 0;
+        public void RestoreSave(int hp)
+        {
+            MaxHp=_balance.PlayerMaxHp+(_progression!=null?_progression.BonusMaxHp:0);CurrentHp=Mathf.Clamp(hp,0,MaxHp);
+            if(CurrentHp==0)Actions?.Die();
+        }
 
         private Rigidbody2D _rb;
         private InputReader _input;
@@ -23,9 +32,12 @@ namespace IL6
         private Animator _animator;
         private SpriteRenderer _spriteRenderer;
         private bool _facingLeft;
+        public PlayerActionState Actions { get; private set; }
 
         private void Awake()
         {
+            ActorBodyCollision.Configure(gameObject,false);
+            YSort.Ensure(gameObject);
             // Door.TryHookPlayer() 이 FindWithTag("Player") 를 사용하므로 반드시 설정
             if (!gameObject.CompareTag("Player"))
                 gameObject.tag = "Player";
@@ -41,11 +53,19 @@ namespace IL6
             _animator = GetComponent<Animator>();
 
             _spriteRenderer = GetComponent<SpriteRenderer>();
-            if (_spriteRenderer != null && _spriteRenderer.sprite == null)
+            if (_spriteRenderer != null)
             {
+                _spriteRenderer.color = Color.white;
+                var fallback = GetComponent<ColorFallback>();
+                if (fallback != null) fallback.Tint = Color.white;
                 var playerSprite = SpriteBank.PlayerIdle();
                 if (playerSprite != null) _spriteRenderer.sprite = playerSprite;
             }
+            var attacker = GetComponent<PlayerAttackController>();
+            SetWeaponVisual(attacker != null ? attacker.WeaponIndex : 0);
+            Actions = GetComponent<PlayerActionState>() ?? gameObject.AddComponent<PlayerActionState>();
+            var directions=GetComponent<DirectionalCharacterVisual>() ?? gameObject.AddComponent<DirectionalCharacterVisual>();
+            directions.Configure("Hero");
 
             if (transform.localScale == Vector3.one)
                 transform.localScale = new Vector3(0.9f, 1.0f, 1.0f);
@@ -87,10 +107,6 @@ namespace IL6
                 if (CurrentHp < MaxHp) Heal(1);
             }
 
-            if (Input.GetKeyDown(KeyCode.F))
-            {
-                TryInteractDoor();
-            }
         }
 
         private void FixedUpdate()
@@ -103,9 +119,13 @@ namespace IL6
             }
 
             Vector2 moveDirection = _input.MoveAxis;
-            _rb.velocity = moveDirection * _balance.PlayerMoveSpeed;
+            if (Actions != null && Actions.BlocksMovement) { _rb.velocity = Vector2.zero; return; }
+            if (Actions != null) Actions.SetMoving(moveDirection.sqrMagnitude > .001f);
+            float speedMul = _progression != null ? _progression.MoveSpeedMultiplier : 1f;
+            _rb.velocity = moveDirection * _balance.PlayerMoveSpeed * speedMul;
 
-            UpdateMoveAnimation(moveDirection);
+            // Keep the attack facing its target while locomotion remains fully responsive.
+            if (Actions == null || Actions.State != PlayerAction.Attack) UpdateMoveAnimation(moveDirection);
 
             if (_rb.velocity.sqrMagnitude > 0.05f)
             {
@@ -122,6 +142,12 @@ namespace IL6
         {
             if (IsDead) return;
             CurrentHp = Mathf.Max(0, CurrentHp - amount);
+            if (IsDead)
+            {
+                GetComponent<GatherController>()?.Cancel();
+                Actions?.Die();
+                _rb.velocity = Vector2.zero;
+            }
             GameFeel.HitFlash(this, GetComponent<SpriteRenderer>());
             CameraFollow.Shake(0.18f + amount * 0.012f, 0.25f);
 
@@ -153,27 +179,36 @@ namespace IL6
             CurrentHp = MaxHp;
             transform.position = spawnPosition;
             _rb.velocity = Vector2.zero;
+            Actions?.ResetToIdle();
         }
 
-        // 문 열고 닫는 함수
-        private void TryInteractDoor()
+        // Legacy callers can request opening; normal passage is automatic.
+        public void TryInteractDoor()
         {
-            Door nearestDoor = Door.FindNearest(transform.position);
+            if (InputReader.HudBlocked || Time.timeScale <= 0f || IsDead) return;
+            Door nearestDoor = NearbyDoor;
 
             if (nearestDoor == null)
                 return;
 
-            if (!nearestDoor.IsNear(transform.position, doorInteractDistance))
-                return;
+            nearestDoor.SetOpen(true);
+        }
 
-            nearestDoor.Toggle();
+        public void SetWeaponVisual(int weaponIndex)
+        {
+            if (_animator == null) _animator = GetComponent<Animator>();
+            if (_animator == null) _animator = gameObject.AddComponent<Animator>();
+            string weapon = weaponIndex == 1 ? "Bow" : "Axe";
+            var controller = Resources.Load<RuntimeAnimatorController>("Sprites/Player/RedHairGirl/RedHairGirl" + weapon);
+            if (controller != null && _animator.runtimeAnimatorController != controller)
+                _animator.runtimeAnimatorController = controller;
         }
 
         private void UpdateMoveAnimation(Vector2 moveDirection)
         {
             bool isMoving = moveDirection.sqrMagnitude > 0.001f ? true : false;
 
-            if (_animator != null)
+            if (_animator != null && Actions == null)
                 _animator.SetBool("isMove", isMoving);
 
             if (!isMoving || _spriteRenderer == null)

@@ -30,10 +30,10 @@ namespace IL6
             new GoalDef
             {
                 Id = "food_security",
-                Title = "Food Security",
-                Detail = "Build 2 farms and a food storage, then stock 35 food.",
+                Title = "식량 확보",
+                Detail = "농장 2개와 식량 창고를 짓고 식량 35를 모으세요.",
                 Complete = s => Count(BuildingKind.Farm) >= 2 && Count(BuildingKind.FoodStorage) >= 1 && s.Resources.Get(ResourceKind.Food) >= 35,
-                Progress = s => $"Farm {Count(BuildingKind.Farm)}/2  Food Storage {Count(BuildingKind.FoodStorage)}/1  Food {s.Resources.Get(ResourceKind.Food)}/35",
+                Progress = s => $"농장 {Count(BuildingKind.Farm)}/2  창고 {Count(BuildingKind.FoodStorage)}/1  식량 {s.Resources.Get(ResourceKind.Food)}/35",
                 Reward = s =>
                 {
                     s.Resources.IncreaseCap(ResourceKind.Food, 25);
@@ -43,11 +43,11 @@ namespace IL6
             new GoalDef
             {
                 Id = "fortified_ring",
-                Title = "Fortified Ring",
-                Detail = "Place 14 fences, a carpenter, and a watchtower or lookout post.",
+                Title = "마을 방어",
+                Detail = "울타리 14개, 목공소, 망루 또는 초소를 준비하세요.",
                 Complete = s => Count(BuildingKind.Fence) >= 14 && Count(BuildingKind.Carpenter) >= 1
                     && (Count(BuildingKind.Watchtower) >= 1 || Count(BuildingKind.LookoutPost) >= 1),
-                Progress = s => $"Fence {Count(BuildingKind.Fence)}/14  Carpenter {Count(BuildingKind.Carpenter)}/1  Tower {Count(BuildingKind.Watchtower) + Count(BuildingKind.LookoutPost)}/1",
+                Progress = s => $"울타리 {Count(BuildingKind.Fence)}/14  목공 {Count(BuildingKind.Carpenter)}/1  망루 {Count(BuildingKind.Watchtower) + Count(BuildingKind.LookoutPost)}/1",
                 Reward = s =>
                 {
                     s.Resources.Add(ResourceKind.Wood, 20);
@@ -57,10 +57,10 @@ namespace IL6
             new GoalDef
             {
                 Id = "warm_core",
-                Title = "Warm Core",
-                Detail = "Raise a campfire to Lv.2, then build a brazier and blacksmith.",
+                Title = "따뜻한 중심",
+                Detail = "모닥불을 2레벨로 올리고 화로와 대장간을 지으세요.",
                 Complete = s => Highest(BuildingKind.Campfire) >= 2 && Count(BuildingKind.Brazier) >= 1 && Count(BuildingKind.Blacksmith) >= 1,
-                Progress = s => $"Campfire Lv.{Highest(BuildingKind.Campfire)}/2  Brazier {Count(BuildingKind.Brazier)}/1  Blacksmith {Count(BuildingKind.Blacksmith)}/1",
+                Progress = s => $"불 Lv.{Highest(BuildingKind.Campfire)}/2  화로 {Count(BuildingKind.Brazier)}/1  대장간 {Count(BuildingKind.Blacksmith)}/1",
                 Reward = s =>
                 {
                     s.Resources.Add(ResourceKind.Stone, 10);
@@ -70,10 +70,10 @@ namespace IL6
             new GoalDef
             {
                 Id = "hunting_route",
-                Title = "Hunting Route",
-                Detail = "Build a hunters hut, reach Day 3, and stock 20 meat.",
+                Title = "사냥 준비",
+                Detail = "사냥꾼의 집을 짓고 3일째까지 고기 20을 모으세요.",
                 Complete = s => Count(BuildingKind.HuntersHut) >= 1 && s.Cycle != null && s.Cycle.Day >= 3 && s.Resources.Get(ResourceKind.Meat) >= 20,
-                Progress = s => $"Hunters Hut {Count(BuildingKind.HuntersHut)}/1  Day {(s.Cycle != null ? s.Cycle.Day : 1)}/3  Meat {s.Resources.Get(ResourceKind.Meat)}/20",
+                Progress = s => $"사냥집 {Count(BuildingKind.HuntersHut)}/1  날짜 {(s.Cycle != null ? s.Cycle.Day : 1)}/3  고기 {s.Resources.Get(ResourceKind.Meat)}/20",
                 Reward = s =>
                 {
                     s.Resources.Add(ResourceKind.Meat, 10);
@@ -83,10 +83,10 @@ namespace IL6
             new GoalDef
             {
                 Id = "seasoned_party",
-                Title = "Seasoned Party",
-                Detail = "Build a training camp, gather 6 companions, and reach 10 total companion levels.",
+                Title = "숙련된 동료",
+                Detail = "훈련소와 동료 6명을 준비하고 동료 총 레벨 10을 달성하세요.",
                 Complete = s => Count(BuildingKind.TrainingCamp) >= 1 && RecruitableNpc.CurrentCompanionCount() >= 6 && TotalCompanionLevels() >= 10,
-                Progress = s => $"Training Camp {Count(BuildingKind.TrainingCamp)}/1  Companions {RecruitableNpc.CurrentCompanionCount()}/6  Levels {TotalCompanionLevels()}/10",
+                Progress = s => $"훈련소 {Count(BuildingKind.TrainingCamp)}/1  동료 {RecruitableNpc.CurrentCompanionCount()}/6  레벨 {TotalCompanionLevels()}/10",
                 Reward = s =>
                 {
                     var comps = Object.FindObjectsByType<Companion>(FindObjectsSortMode.None);
@@ -129,7 +129,7 @@ namespace IL6
 
                 _completed.Add(d.Id);
                 d.Reward?.Invoke(s);
-                GameFeel.FloatText(Vector3.zero, $"Goal Complete: {d.Title}", new Color(1f, 0.86f, 0.45f));
+                GameFeel.FloatText(Vector3.zero, $"목표 달성: {d.Title}", new Color(1f, 0.86f, 0.45f));
 
                 var am = AchievementManager.Instance;
                 if (am != null)
@@ -137,7 +137,7 @@ namespace IL6
                     am.NewlyUnlocked.Enqueue(new AchievementManager.Entry
                     {
                         Id = d.Id,
-                        Title = $"Goal Complete: {d.Title}",
+                        Title = $"목표 달성: {d.Title}",
                         Detail = d.Detail,
                     });
                 }

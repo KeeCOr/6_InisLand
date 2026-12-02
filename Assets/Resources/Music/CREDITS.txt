@@ -1,0 +1,6 @@
+Original InisLand soundtrack: 눈보라 속 등불
+Dawn / Day / Evening / Night: four arrangements of one original game leitmotif.
+Instrument sounds: GeneralUser GS 2.0.3 by S. Christian Collins.
+https://www.schristiancollins.com/generaluser.php
+License v2.0: https://github.com/mrbumpy409/GeneralUser-GS/blob/main/documentation/LICENSE.txt
+Recordings edited: original MIDI score, circular reverb tails, loudness normalization, stereo OGG rendering.

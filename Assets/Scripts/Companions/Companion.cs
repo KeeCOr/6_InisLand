@@ -13,7 +13,7 @@ namespace IL6
     ///  Fleeing — 숨은 건물 파괴 → 가까운 적에서 도망
     /// 자동 공격: IsCombat=true 일 때만, 사거리 내 좀비에게 투사체.
     /// </summary>
-    public sealed class Companion : MonoBehaviour
+    public sealed partial class Companion : MonoBehaviour
     {
         public Transform Player;
         public float FormationRadius = 1.7f;
@@ -21,7 +21,8 @@ namespace IL6
         public float FollowStopDistance = 0.25f;
         public float MoveSpeed = 4.5f;
         public float GatherReach = 0.7f;
-        public float SeparationRadius = 0.9f;
+        public float GatherLeashDistance = 6f;
+        public float SeparationRadius = 1.1f;
 
         [Header("Combat")]
         public bool IsCombat = true;
@@ -33,6 +34,9 @@ namespace IL6
 
         [Header("Per-companion progression")]
         public int Xp;
+        public string SaveId;
+        public void EnsureSaveId(){if(string.IsNullOrEmpty(SaveId))SaveId=System.Guid.NewGuid().ToString("N");}
+        public void RestoreHealth(int maxHp,int hp){MaxHp=Mathf.Max(1,maxHp);CurrentHp=Mathf.Clamp(hp,1,EffectiveMaxHp());}
         public int Level = 1;
         // 레벨업 임계 — 적 처치 1당 +1 XP. 5/12/22/35/...
         public int XpToNext => 4 + Level * 3;
@@ -54,7 +58,7 @@ namespace IL6
 
         private float EffectiveMoveSpeed()
         {
-            return MoveSpeed * BuildingUpgradeRules.HighMoraleEfficiencyMultiplier(Morale);
+            return MoveSpeed * 1.1f * BuildingUpgradeRules.HighMoraleEfficiencyMultiplier(Morale);
         }
 
         /// <summary>레벨 + 장비 보정된 MaxHp.</summary>
@@ -150,7 +154,10 @@ namespace IL6
         public void AssignGather(Gatherable target)
         {
             if (CurrentMode == Mode.Farming || CurrentMode == Mode.Hiding) return;
+            _idleGather = false;
+            _idleHunt = null;
             Target = target;
+            _treeWorkTimer = 0;
             CurrentMode = target != null ? Mode.Working : Mode.Follow;
         }
 
@@ -193,6 +200,8 @@ namespace IL6
 
         private void Awake()
         {
+            ActorBodyCollision.Configure(gameObject,false);
+            YSort.Ensure(gameObject);
             _rb = GetComponent<Rigidbody2D>();
             if (_rb == null) _rb = gameObject.AddComponent<Rigidbody2D>();
             _rb.gravityScale = 0f;
@@ -221,10 +230,17 @@ namespace IL6
                 hp.BgColor = new Color(0.05f, 0.05f, 0.08f, 0.9f);
                 hp.FillColor = new Color(0.45f, 0.85f, 0.55f);
             }
+            if (GetComponent<CompanionNightVisibility>() == null) gameObject.AddComponent<CompanionNightVisibility>();
         }
 
         private void Start()
         {
+            if(GetComponent<DirectionalCharacterVisual>()==null && _sr!=null)
+            {
+                foreach(string role in new[]{"Hunter","Warrior","Farmer","Cook","Healer","Aunt","Uncle","Child"})
+                    if(_sr.sprite==SpriteBank.CompanionSpriteForRole(role))
+                    { gameObject.AddComponent<DirectionalCharacterVisual>().Configure(role);break; }
+            }
             if (Player == null)
             {
                 var p = GameObject.FindWithTag("Player");
@@ -263,7 +279,6 @@ namespace IL6
         private void TryAutoHide()
         {
             if (IsDead) return;
-            if (CurrentMode == Mode.Hiding) return;
             if (CurrentMode == Mode.Working) return; // 채집 중인 동료는 우선 일 마저
 
             bool blizzard = false;
@@ -274,7 +289,15 @@ namespace IL6
             if (!IsCombat)
             {
                 if (FindNearestZombie(SightRange) != null) nonCombatThreatened = true;
-                else if (FindNearestAnimal(SightRange) != null) nonCombatThreatened = true;
+                else if (FindNearestAnimal(SightRange, true) != null) nonCombatThreatened = true;
+            }
+
+            if (CurrentMode == Mode.Hiding)
+            {
+                bool isNight = night != null ? night.CurrentPhase == Phase.Night
+                    : GameSession.Instance != null && GameSession.Instance.Cycle.Phase == Phase.Night;
+                if (!isNight && !blizzard && !nonCombatThreatened) OnDawnStarted();
+                return;
             }
 
             if (!blizzard && !nonCombatThreatened) return;
@@ -337,7 +360,7 @@ namespace IL6
             if (Player == null || _col == null) return;
             float d = Vector2.Distance(transform.position, Player.position);
             // 멀면 콜라이더 disabled — 다른 유닛이 동료를 통과 가능 (군집 정체 방지)
-            bool shouldEnable = d <= CollisionDisableDistance;
+            bool shouldEnable = CurrentMode != Mode.Hiding && d <= CollisionDisableDistance;
             if (_col.enabled != shouldEnable) _col.enabled = shouldEnable;
 
             if (!IsDead)
@@ -364,6 +387,7 @@ namespace IL6
 
         private void FixedUpdate()
         {
+            UpdateIdleWork();
             if (CurrentMode == Mode.Hiding) { if (_rb != null) _rb.velocity = Vector2.zero; return; }
 
             Vector2 desired;
@@ -495,15 +519,37 @@ namespace IL6
             return _playerAttack != null && _playerAttack.IsRecentlyAttacking;
         }
 
+        private float _treeWorkTimer;
         private Vector2 ComputeWorkingVelocity()
         {
+            if(Player!=null && Vector2.Distance(transform.position,Player.position)>GatherLeashDistance)
+            {
+                AssignGather(null);
+                return ComputeFollowVelocity();
+            }
             // 채집 중엔 전투 무시 — 적 가까이 와도 채집 계속 (피격 시에만 TakeDamage 가 모드 전환).
             if (Target == null) { CurrentMode = Mode.Follow; return Vector2.zero; }
             Vector2 toTarget = (Vector2)Target.transform.position - (Vector2)transform.position;
             float dist = toTarget.magnitude;
             if (dist < GatherReach)
             {
+                PlayWorkSwing(toTarget);
                 var session = GameSession.Instance;
+                if (Target.IsTree)
+                {
+                    _treeWorkTimer += Time.fixedDeltaTime;
+                    if (_treeWorkTimer >= Mathf.Max(.2f, Target.DurationSec / 4f))
+                    {
+                        _treeWorkTimer = 0;
+                        if (session != null) Target.EnsureTreeHealth().Chop(10, session.Resources);
+                    }
+                    return Vector2.zero;
+                }
+                if(Target.IsRock)
+                {
+                    if(session!=null)Target.EnsureRockHealth().Mine(Time.fixedDeltaTime*.4f,session.Resources);
+                    return Vector2.zero;
+                }
                 if (session != null) Target.OnGathered(session.Resources);
                 Target = null;
                 CurrentMode = Mode.Follow;
@@ -558,8 +604,7 @@ namespace IL6
             int row = myIdx / 2;          // 0,0,1,1,2,2,...
             int side = myIdx % 2;          // 0=좌(또는 단독), 1=우
             float behindDist = (row + 1) * FormationRadius * 0.9f;
-            float sideOffset = 0f;
-            if (myIdx > 0) sideOffset = (side == 0 ? -0.45f : 0.45f);
+            float sideOffset = side == 0 ? -0.7f : 0.7f;
             return (Vector2)Player.position + behind * behindDist + perp * sideOffset;
         }
 
@@ -585,7 +630,9 @@ namespace IL6
         {
             if (_attackCd > 0f) return;
             MonoBehaviour target = FindNearestZombie(AttackRange);
-            if (target == null) target = FindNearestAnimal(AttackRange);
+            if (target == null && _idleHunt != null && !_idleHunt.IsDead
+                && Vector2.Distance(transform.position,_idleHunt.transform.position)<AttackRange) target=_idleHunt;
+            if (target == null) target = FindNearestAnimal(AttackRange,true);
             if (target == null) return;
             SpawnProjectile(target);
             _attackCd = AttackCooldown * GetCampfireFireRateMul() * CompanionTrait.AttackCooldownMultiplierFor(this);
@@ -604,7 +651,7 @@ namespace IL6
             return 1f;
         }
 
-        private MonoBehaviour FindNearestAnimal(float range)
+        private MonoBehaviour FindNearestAnimal(float range, bool hostileOnly = false)
         {
             MonoBehaviour best = null;
             float bestDist = range;
@@ -612,6 +659,7 @@ namespace IL6
             foreach (var a in all)
             {
                 if (a == null || a.IsDead) continue;
+                if (hostileOnly && !(a is WolfAi)) continue;
                 float d = Vector2.Distance(transform.position, a.transform.position);
                 if (d < bestDist) { best = a; bestDist = d; }
             }
@@ -623,8 +671,9 @@ namespace IL6
         {
             var z = FindNearestZombie(SightRange);
             if (z != null) return z.transform;
-            var a = FindNearestAnimal(SightRange);
-            return a != null ? a.transform : null;
+            var a = FindNearestAnimal(SightRange,true);
+            if(a!=null)return a.transform;
+            return _idleHunt!=null && !_idleHunt.IsDead ? _idleHunt.transform : null;
         }
 
         private float GetCampfireFireRateMul()
@@ -654,13 +703,16 @@ namespace IL6
 
         private void SpawnProjectile(MonoBehaviour target)
         {
+            GetComponent<CharacterActionVisual>()?.PlayAttack(target.transform.position-transform.position);
             var go = new GameObject("CompProjectile");
-            go.transform.position = transform.position;
+            go.transform.position = CharacterProjectileOrigin.Resolve(transform, target.transform.position,
+                GetComponent<DirectionalCharacterVisual>()?.CharacterKey);
             go.transform.localScale = Vector3.one * 0.6f;
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sortingOrder = 50;
             sr.color = new Color(0.55f, 1f, 0.7f);
             var proj = go.AddComponent<Projectile>();
+            if(GetComponent<DirectionalCharacterVisual>()?.CharacterKey=="hunter") proj.UseArrowAppearance();
             proj.Speed = ProjectileSpeed;
             float allyMul = 1f;
             var p = GameObject.FindWithTag("Player");
@@ -671,7 +723,7 @@ namespace IL6
             }
             proj.Damage = Mathf.RoundToInt(EffectiveDamage() * GetWatchtowerBoost() * allyMul);
             proj.HitRadius = 0.45f;
-            proj.Aim(target, transform.position);
+            proj.Aim(target, go.transform.position);
         }
     }
 }

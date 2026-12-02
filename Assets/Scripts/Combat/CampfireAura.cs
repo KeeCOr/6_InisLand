@@ -4,7 +4,7 @@ namespace IL6
 {
     /// <summary>
     /// 주변 반경 내 좀비에게 지속 화염 대미지. 건물을 방어하는 핵심 요소.
-    /// 추가: 시야 반경(VisionMask 에 노출), 황금빛 글로우 이펙트, 밤 시간 HP 자동 소모.
+    /// 추가: 시야 반경, 황금빛 글로우, 모닥불의 지속 HP 소모.
     /// </summary>
     public sealed class CampfireAura : MonoBehaviour
     {
@@ -18,6 +18,13 @@ namespace IL6
         public float Fuel = 100f;
         public float BurnRatePerSec = 1f;
         public bool IsActive => Fuel > 0f;
+        public const int PreparedHpPercent = 75;
+
+        public static float DefenseMultiplier(bool isNight, BuildingKind kind, int currentHp, int maxHp)
+        {
+            return isNight && kind == BuildingKind.Campfire && maxHp > 0
+                && currentHp >= maxHp * (PreparedHpPercent / 100f) ? 1.5f : 1f;
+        }
 
         // ── 시야 반경 (VisionMask 에서 밝은 원으로 표시) ──────────────────
         /// <summary>기본 시야 반경 (유닛). HP에 따라 동적으로 축소됨.</summary>
@@ -33,6 +40,7 @@ namespace IL6
         // ── 글로우 이펙트 ────────────────────────────────────────────────────
         private SpriteRenderer _glowSr;
         private float _glowPhase;
+        public SpriteRenderer GlowRenderer => _glowSr;
 
         private void Awake()
         {
@@ -45,24 +53,31 @@ namespace IL6
         private void Start()
         {
             BuildGlow();
+            var building=GetComponent<Building>();
+            if(building!=null && building.Kind==BuildingKind.Campfire && GetComponent<CampfireSnowMelt>()==null)
+                gameObject.AddComponent<CampfireSnowMelt>();
         }
 
         /// <summary>황금빛 반투명 원형 글로우 생성. 스프라이트 없으면 ColorFallback 으로 폴백.</summary>
         private void BuildGlow()
         {
             var go = new GameObject("CampfireGlow");
-            go.transform.SetParent(transform);
-            go.transform.localPosition = Vector3.zero;
-            go.transform.localScale = new Vector3(4.0f, 4.0f, 1f);
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, gameObject.scene);
+            go.transform.position = transform.position;
+            go.transform.localScale = Vector3.one;
 
             _glowSr = go.AddComponent<SpriteRenderer>();
-            _glowSr.sortingOrder = 1; // 바닥, 스프라이트 아래
+            _glowSr.sortingOrder = -9450; // Above snow, below range decals and all actors.
 
             // SpriteBank 시도
             Sprite glowSprite = SpriteBank.Load("Effects/41_warm_glow");
             if (glowSprite != null)
             {
                 _glowSr.sprite = glowSprite;
+                // Use world dimensions, independent of campfire/building root scale.
+                var size = glowSprite.bounds.size;
+                go.transform.localScale = new Vector3(5.4f / Mathf.Max(.01f,size.x),
+                    3.8f / Mathf.Max(.01f,size.y),1f);
             }
             else
             {
@@ -124,23 +139,22 @@ namespace IL6
                 var c = _baseColor; c.r *= k; c.g *= k; c.b *= k; _sr.color = c;
             }
 
-            // ── 밤 HP Drain ────────────────────────────────────────────────
+            // Campfires decay throughout the day; other heat buildings retain their night drain.
             bool isNight = false;
             var session = GameSession.Instance;
             if (session != null && session.Cycle != null)
                 isNight = session.Cycle.Phase == Phase.Night;
 
             var building = GetComponent<Building>();
-            if (isNight && building != null && building.CurrentHp > 0)
+            if (building != null && building.CurrentHp > 0 && (building.Kind == BuildingKind.Campfire || isNight))
             {
-                float drainPerSec = BalanceConfig.Instance.CampfireHpDrainPerSec;
-                _drainAccum += Time.deltaTime;
-                // 1초마다 정수 단위로 TakeDamage 호출 (스파이크 방지)
-                if (_drainAccum >= 1f)
+                float drainPerSec = Mathf.Max(0f,BalanceConfig.Instance.CampfireHpDrainPerSec);
+                _drainAccum += drainPerSec * Time.deltaTime;
+                int drain = Mathf.FloorToInt(_drainAccum);
+                if (drain > 0)
                 {
-                    int drain = Mathf.Max(1, Mathf.RoundToInt(drainPerSec * _drainAccum));
-                    _drainAccum = 0f;
-                    building.TakeDamage(drain);
+                    _drainAccum -= drain; // Keep fractional damage and elapsed time across frames.
+                    building.ConsumeFuelHp(drain);
                 }
             }
             else
@@ -162,10 +176,13 @@ namespace IL6
             // ── 글로우 깜빡임 ──────────────────────────────────────────────
             if (_glowSr != null)
             {
+                _glowSr.transform.position = transform.position;
+                _glowSr.enabled = true;
                 _glowPhase += Time.deltaTime * 1.8f;
                 float flicker = 0.35f + 0.08f * Mathf.Sin(_glowPhase * 2.3f)
                                       + 0.04f * Mathf.Sin(_glowPhase * 5.7f);
-                float active = IsActive ? 1f : 0.2f;
+                bool night = session != null && session.Cycle != null && session.Cycle.Phase == Phase.Night;
+                float active = IsActive ? (night ? .8f : .45f) : 0f;
                 _glowSr.color = new Color(1f, 0.72f, 0.2f, flicker * active);
             }
 
@@ -174,7 +191,10 @@ namespace IL6
             // ── 좀비 대미지 틱 ─────────────────────────────────────────────
             _tickAccum += Time.deltaTime;
             if (_tickAccum < TickInterval) return;
-            float dmgThisTick = DamagePerSecond * _tickAccum;
+            float defenseMultiplier = building == null
+                ? 1f
+                : DefenseMultiplier(isNight, building.Kind, building.CurrentHp, building.MaxHp);
+            float dmgThisTick = DamagePerSecond * defenseMultiplier * _tickAccum;
             int rounded = Mathf.Max(1, Mathf.RoundToInt(dmgThisTick));
             _tickAccum = 0f;
 
@@ -198,6 +218,9 @@ namespace IL6
             }
             return false;
         }
+
+        private void OnDisable() { if (_glowSr != null) _glowSr.enabled = false; }
+        private void OnDestroy() { if (_glowSr != null) Destroy(_glowSr.gameObject); }
 
         private void OnDrawGizmosSelected()
         {

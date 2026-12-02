@@ -85,30 +85,39 @@ namespace IL6.EditorBuild
 
             if (report.summary.totalErrors == 0)
             {
-                File.SetLastWriteTimeUtc(exe, DateTime.UtcNow);
-
                 // 프로젝트 루트에 portable exe 복사
                 string repoRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
                 string dest = Path.Combine(repoRoot, PortableExeName);
 
-                // 이전 portable exe 삭제
-                foreach (var old in Directory.GetFiles(repoRoot, "InisLand_v*_portable.exe"))
-                    File.Delete(old);
-                foreach (var old in Directory.GetFiles(repoRoot, "6IL_v*_portable.exe"))
-                    File.Delete(old);
-                foreach (var old in Directory.GetDirectories(repoRoot, "6IL_v*_portable_Data"))
-                    Directory.Delete(old, recursive: true);
-
                 File.Copy(exe, dest, overwrite: true);
-                File.SetLastWriteTimeUtc(dest, DateTime.UtcNow);
-                CopyRuntimeFile(outDir, repoRoot, "UnityPlayer.dll");
-                CopyRuntimeFile(outDir, repoRoot, "UnityCrashHandler64.exe");
-                CopyRuntimeDirectory(Path.Combine(outDir, "MonoBleedingEdge"), Path.Combine(repoRoot, "MonoBleedingEdge"));
-                CopyRuntimeDirectory(Path.Combine(outDir, "IL6_Data"), Path.Combine(repoRoot, Path.GetFileNameWithoutExtension(PortableExeName) + "_Data"));
+                // A Unity executable needs its matching data and runtime files.
+                CopyBuildFile(outDir, repoRoot, "UnityPlayer.dll");
+                CopyBuildFile(outDir, repoRoot, "UnityCrashHandler64.exe");
+                CopyBuildDirectory(Path.Combine(outDir, "MonoBleedingEdge"), Path.Combine(repoRoot, "MonoBleedingEdge"));
+                CopyBuildDirectory(Path.Combine(outDir, "IL6_Data"), Path.Combine(repoRoot, Path.GetFileNameWithoutExtension(PortableExeName) + "_Data"));
                 Debug.Log($"[BuildScript] Portable exe → {dest}");
             }
 
             if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        private static void CopyBuildFile(string sourceDir, string destDir, string fileName)
+        {
+            string source = Path.Combine(sourceDir, fileName);
+            if (File.Exists(source)) File.Copy(source, Path.Combine(destDir, fileName), overwrite: true);
+        }
+
+        private static void CopyBuildDirectory(string sourceDir, string destDir)
+        {
+            if (!Directory.Exists(sourceDir)) return;
+            Directory.CreateDirectory(destDir);
+            foreach (string source in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                string relative = source.Substring(sourceDir.TrimEnd(Path.DirectorySeparatorChar).Length + 1);
+                string dest = Path.Combine(destDir, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                File.Copy(source, dest, overwrite: true);
+            }
         }
 
         private static string[] GetScenePaths()
@@ -129,47 +138,6 @@ namespace IL6.EditorBuild
                 if (p.StartsWith("Assets/")) fallback.Add(p);
             }
             return fallback.ToArray();
-        }
-
-        private static void CopyRuntimeFile(string sourceDir, string destDir, string fileName)
-        {
-            string source = Path.Combine(sourceDir, fileName);
-            if (!File.Exists(source)) return;
-
-            string dest = Path.Combine(destDir, fileName);
-            File.Copy(source, dest, overwrite: true);
-            File.SetLastWriteTimeUtc(dest, DateTime.UtcNow);
-        }
-
-        private static void CopyRuntimeDirectory(string sourceDir, string destDir)
-        {
-            if (!Directory.Exists(sourceDir)) return;
-            if (Directory.Exists(destDir)) Directory.Delete(destDir, recursive: true);
-
-            Directory.CreateDirectory(destDir);
-            foreach (string dir in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
-            {
-                string relative = MakeRelativePath(sourceDir, dir);
-                Directory.CreateDirectory(Path.Combine(destDir, relative));
-            }
-
-            foreach (string file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
-            {
-                string relative = MakeRelativePath(sourceDir, file);
-                string dest = Path.Combine(destDir, relative);
-                string parent = Path.GetDirectoryName(dest);
-                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                File.Copy(file, dest, overwrite: true);
-            }
-        }
-
-        private static string MakeRelativePath(string root, string path)
-        {
-            string normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            string normalizedPath = Path.GetFullPath(path);
-            return normalizedPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase)
-                ? normalizedPath.Substring(normalizedRoot.Length)
-                : Path.GetFileName(path);
         }
     }
 }
