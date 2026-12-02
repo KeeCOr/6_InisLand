@@ -26,6 +26,13 @@
 - gameplay, UX, UI, 시스템, 리소스, 빌드 동작이 바뀌면 MD와 HTML을 같이 최신화한다.
 - `docs/next_improvement_instruction.md`는 다음 작업의 작은 실행 단위와 검증 기준을 담는다.
 
+## Collaboration State And Handoff — 2026-11-29
+
+- 이 프로젝트의 진행/재개 상태는 `docs/next_improvement_instruction.md`에, 구현·검증 근거는 기존 기획서 MD/HTML의 업데이트 기록에 남긴다. 새 범용 상태 파일이나 중복 handoff 이력을 만들지 않는다.
+- 비단순 병렬·교차 도구 작업 전에는 현재 Unity 정본, branch/HEAD, 이번 범위에 겹치는 dirty 파일, 파일별 담당자와 검증 기준을 기존 상태 문서 또는 필요한 handoff에 명시한다. 다른 작업자의 변경은 정리·덮어쓰기·정본 승격 대상으로 취급하지 않는다.
+- 실제 Codex↔Claude 인수인계가 필요한 경우에만 `F:\내 드라이브\00_운영\handoff\HANDOFF_TEMPLATE.md`를 사용한다. 공유 경로가 접근 가능하면 `node F:\내 드라이브\00_운영\handoff\Test-AIHandoff.cjs --path <handoff>`로 구조를 확인하고, 수신자는 Unity 정본과 핵심 검증을 다시 확인한다. 구조 검증 통과만으로 Windows 빌드·배포 또는 프로젝트 완료를 주장하지 않는다.
+- Unity 빌드·테스트·씬 검증이 실패하거나 막히면 기존 상태/업데이트 기록에 기대 결과와 실제 결과, 관찰한 명령·시각, 영향 범위, 재검사 조건을 보존한다. 검증기가 실행 정책이나 런타임 때문에 막히면 `validator_blocked`로 기록하고 우회하지 않으며, 확인되지 않은 결과는 `verified`로 표시하지 않는다.
+
 ## Resource And Preview Rules
 
 - 설원 수목은 북유럽 야생 숲의 곧은 침엽수·자작나무와 사용자가 추가 요청한 겨울 오크·삼나무·낙엽송 형태를 사용한다. 분재·정원수처럼 굽은 줄기와 구름 모양의 층진 수관 등 동양 정원풍 실루엣은 제외한다.

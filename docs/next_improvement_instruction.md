@@ -1078,3 +1078,35 @@ GAME_METRICS_PLAN.json과 현재 기획서 MD/HTML에 5개 실제 지표를 연�
 사용자의 직접 요청으로 내장 image_gen에서 중세 북유럽 가죽·금속 버튼 원화3종을 생성해 공통 버튼에 적용했다. 주요 행동은 짙은 소나무 청록/황동, 보조·닫기·취소는 회청/강철, 저장 덮어쓰기 같은 위험 행동은 적갈/구리로 구분한다. 원본과 추출 좌표/해시를 art-source/ui/buttons20261129에 보존하고 런타임 PNG3개는 UI/NordicButtons20261129에 배치했다. 실제 알파를 보존해3행을 기계적으로 추출했으며 벡터나 새 도형으로 버튼 원화를 대체하지 않았다. UiTheme와 MobileButtonTheme 공통 경로에9분할을 적용해 테두리를 보존하고 눌림/마우스 올림/비활성 상태, 밝은 한글 레이블, 글자 좌우 여백과 한 줄 자동 크기 보정을 적용했다. 영입 거절/아침 보수 다음에/건설 종료·닫기/작업·연구 닫기와 연구 페이지 이동을 보조 역할로 통일했다. 기존 이미지 아이콘은 유지하고 무기 선택은 기존 금빛 이미지 테두리로, 원형 버튼에도 눌림/올림 명도를 적용한다. 기본 GUI 버튼 스타일의 회색 배경이 글자 뒤에 남는 문제는 글자 전용 label 스타일로 분리해 제거했다. 버튼 위치/게임 로직/저장은 변경하지 않는다. 참고는 사용자가 제공한 마비노기 모바일 및 모바일 RPG 화면의 이미지 버튼·주요/보조 위계이며 타 게임 자산을 복제하지 않았다. 스타듀밸리 참고의 화면을 덜 가리는 기존 배치도 유지한다.
 
 전체 EditMode 389개, 로비/모험 메뉴/작업/연구/무음 관련 PlayMode 8개, native Game View 1개 통과. 로비·3슬롯·덮어쓰기 확인창·게임 HUD·모험 메뉴·건설 목록을 실제 Game View로 확인했다. 기존 메뉴/연구 테스트의 씬 준비 대기를 실시간 대기로 바꿔 튜토리얼 일시정지와 독립시켰고, 좌측으로 옮겨진 자원 상세창 영역은 화면 입력을 차단한다는 현재 배치에 맞춰 오래된 좌표 검사를 정정했다.960/1280 요청 창과 UI100/80% 로비를 검사했으며 OS 창 제약을 포함한다. Windows 빌드 오류0, 최신 폴더158파일 SHA-256 검증. DLL SHA=7f6165e6756d8700a8f09ab0540c9ef87285d56899208fd1eb8171cbd9bb51e5. 테스트는 별도 저장/QA 계측 경로와 무음 상태를 사용했고 사용자 저장은 변경되지 않았다. 모바일 실기기와 배포 EXE 수동 플레이는 미검사. 직접 요청된 좁은 Unity 변경을 Codex가 구현했으며 기존 타 작업의 모닥불/HUD/계측 및 원화 삭제/임시 씬을 유지했다. Git 커밋/푸시는 하지 않았다.
+
+
+## 2026-12-01 · 로컬 전체 배포 폴더 무결성 재검사
+사용자 직접 요청 범위에서 기존 source/dirty를 유지하고 전체 런타임 폴더를 새 D:/CodexBuilds/tasks/drive-release-20261201에 복제·파일별 SHA 대조했다. 표준 D:/CodexOutputs 각게임폴더에 delivery-manifest.json/READ-ME.txt/delivery-qa.json을 추가했다. EXE 단독 배포 금지와 버전/preview/필수 인접 payload를 표시했다. 외부 Drive 쓰기/업로드 없음. 정확한 게임별 실제 동작 통과/미검사 및 기존 빌드 재사용 한계는 C:/Users/bada/Documents/Codex/2026-11-04/new-chat-5/work/drive-improvements-20261201/release-repair-result.md와 각 delivery-qa.json 참조. 현재 소스 재빌드·일반 GPU/사람 입력 검수 완료를 뜻하지 않는다.
+
+
+## 2026-12-01 · 실제 최종 폴더 첫 목재 획득 검증
+사용자 직접 요청으로 Codex가 QA-only ReleaseQa와 명시적 -qa-state-root private save 경계를 추가했다. 일반 실행은 기존 저장/입력/세계/아트/게임 규칙을 유지한다. QA root는 절대경로+batchmode+기존persistentDataPath와다른경로만허용하며 잘못된root는 먼저D TEMP의격리fallback을설치한뒤exit2로거절해기존저장으로떨어지지않는다. SaveLoad는명시QAroot가있을때만그경로를사용한다. InputReader는batchmode의명시QA에서만MoveAxis를받고실제PlayerController/Rigidbody2D이동과충돌을사용한다. 로비ShowNewSlots/RequestNew→실제이야기로딩→AdvanceStoryDialogue→실제남쪽문자동열림/일반이동→자연나무채집/드랍목재배달3개를확인했다. HP/자원/완료/난수/event/transform/collider대입없음. QA전용이동은기존Physics2D콜라이더/충돌무시규칙을읽는0.65u boundedgrid탐색과움직이지않는목표재선택으로동선을결정하며일반플레이자동이동을추가하지않는다.
+
+RED: 최초직선동선이울타리/다른고형장애물에막혀130초timeout/wood0. scale1/HudBlockedfalse/inputvalid와실제좌표진단을보존했다. 경유점만으로막힌재현후QA-only장애물탐색/목표재선택으로수정했다. 최종exact Unity2022.3.62f3 공식IL6.EditorBuild.BuildScript.BuildWindows/D clone build errors0. 새D build 실제wood3 PASS/363Win32samples,표준최종D:/CodexOutputs/InisLand/IL6.exe 재검사wood3 PASS/400samples/25100ms,둘다exit0/모든HWND invisible/foregroundfalse. -noaudio/AudioListener0,D TEMP/TMP/privateQA/metrics. 상대QAroot 거절 actualexit2. 최종158runtimefiles전체SHA대조PASS,이전전체배포previous06보존. 근거 D:/CodexBuilds/tasks/drive-release-20261201/profiles/06-delivered/native-actions.json, boundary/06-final.json 및 final-five-payloads.json.
+
+배포라벨은기존0.3.0을유지하고revisionqa-private-wood-20261201을표시한다. Unity ProjectSettings/Application.version은기존1.0으로다르므로current-release.json에unityApplicationVersion1.0과라벨출처를분리했다. 이전EditMode389등은previousBuildEvidence로보존하고이번재실행으로표시하지않았다. 소스HEAD0a1c0137f151ccfbd0b63ce22e215d61e95da50c/dirtyQA추가,정본C:/work/project-resume/games/6_IL,작업D:/CodexBuilds/tasks/drive-release-20261201/workspace06. 일반GPU/사람키보드/모바일검수·Drive게시·커밋/푸시없음.
+
+## 2026-12-02 · main 통합 준비
+
+사용자가 최근 개선 전부를 main에 올리도록 직접 승인했다. 원본 작업 폴더 C:/work/project-resume/games/6_IL (backup/2026-10-02-local, HEAD0a1c0137f151ccfbd0b63ce22e215d61e95da50c)의 미커밋 변경은 보존한다. 통합 작업은 D:/CodexBuilds/tasks/inisland-main-20261202/repo 단일 소유로 진행한다. 네이티브 worktree 생성 도구에는 D 경로 지정이 없어서 기존 D 저장 규칙에 맞춰 git worktree를 만들고 앱에 attach했다.
+
+완전한 이력을 fetch한 결과 기존 main7bbfae와 복구 snapshot10ed01e의 계보에 공통 조상이 없었다. 기존 main과 최신 작업 브랜치 양쪽 이력을 부모로 보존하되 최종 게임 트리는 최신 검증 Unity 작업본을 사용한다. 기존 main의 .github CI 및 개발 설정4개는 보존한다. 미커밋 QA runtime/save/input, 동기화된 MD/HTML, 협업 지침을 포함한다. 사용자 저장·캐시·빌드 바이너리·미추적 임시 씬은 포함하지 않는다. 이미 추적되던 임시 InitTestScene5종/메타는 Assets내 외부GUID 참조0·빌드씬 미포함을 확인한 뒤 통합본에서만 제외하고 재생성은 ignore한다. 원본 작업폴더는 정리하지 않는다.
+
+검증 예정: 새 EditMode 전체/관련 PlayMode, 공식 Windows 빌드 및 실제 첫목재 QA, 의존성 audit(자동수정/설치없음), diff/경로·비밀값 점검, push 직전 원격 main 재확인 및 원격 SHA 확인. 기존 Node CI는 Unity 검증으로 계산하지 않는다. force push나 이력 삭제는 사용하지 않는다.
+
+검토 보완: 복구 snapshot은 기존main 웹프로토타입119파일을 누락했지만 남은 소스/테스트가 이를 import하고 있어 기존CI가 실패하는 구성이었다. src/tests/public 및기존설정의 diff가 삭제만으로 구성됨을 확인하고 main의 누락119파일을 그대로 복원했다. 최신Unity/오디오/메트릭 파일은 덮어쓰지 않는다. 기존 main CI와 동일한 프로토타입 입력을 유지하며 웹을 게임의 권위 구현으로 승격하지 않는다.
+
+## 2026-12-02 · main 통합 최종 검증
+
+사용자의 최근 개선 전체 main 반영 요청에 따라 최신Unity HEAD0a1c013과12월1일 private release QA·관련문서를 포함한다. 기존main7bbfae와복구snapshot은공통조상이없으므로 기존main첫부모/검증작업둘째부모의merge로양쪽이력을보존한다. 강제push/기존이력삭제는사용하지않는다. 원본 C:/work/project-resume/games/6_IL 의미커밋8파일hash가복사시점과같음을확인했고원본작업/임시파일은보존했다. 통합은D:/CodexBuilds/tasks/inisland-main-20261202/repo에서수행한다.
+
+독립검토에서복구snapshot이기존웹119파일을누락해CI가실패함을발견했다. 기존main의src/tests/public/package/config와동일한tree로복원하고CI/개발설정4개를그대로유지했다. 권위게임은Unity이며웹을새런타임으로승격하지않는다. 최신Unity아트와기존정리내역을보존하고옛compiled런타임은복구하지않는다. 외부GUID참조0/빌드씬미포함인기추적InitTestScene5종과meta는통합본에서만제외한다. Unityimport가5동물prefab에자동직렬화한기본필드는의도한변경이아니므로원복했다. C#EOF빈줄/QA meta끝공백만정리했고동작변경없음.
+
+새검증: Unity2022.3.62f3 EditMode389/389,로비2·실제주인공독백과제1·batch무음1 PlayMode4/4,world저장/로비복원1·별도프로세스복원1 모두PASS. 공식BuildWindows 오류0/exit0. 새D빌드 실제새모험→남쪽문/실제이동→자연벌목→목재3배달 PASS(exit0),25.188초/402Win32samples/visible·foregroundfalse. HP/자원/transform/RNG/완료대입없음. 사설D저장/TEMP/TMP/metrics·선행무음만사용,OS전경입력/스크린샷파일없음. 실제빌드파일157개SHA manifest는 D:/CodexBuilds/tasks/inisland-main-20261202/verified-build-manifest.json. 이전전체전달폴더의158개를새빌드수로가정한기록단언은실패해수정했고실제파일목록과첫행동검증을근거로한다. 이전전달폴더는변경하지않는다.
+
+감사: 기존웹 npm audit --package-lock-only 18건(critical3/high6/moderate9),--omit=dev 0건. dependency/lock 변경·자동fix·설치없음. Unity UPM취약점감사인증은아니다. 최종staged공백검사0·고신뢰비밀값탐지0,별도읽기전용리뷰차단문제해결. 기존웹CI는Unity테스트를대신하지않으며push후실제결과를확인한다. 사람GPU화면·조작감·청감·모바일·전체캠페인미검수. Drive/표준D최종배포변경없음. push직전원격main과commit부모/tree를재확인하고원격반영SHA는인수기록과공유맥락에남긴다.

@@ -56,7 +56,7 @@ namespace IL6
                 if(!string.IsNullOrEmpty(testDirectory) && Path.IsPathRooted(testDirectory))
                 {Directory.CreateDirectory(testDirectory);return testDirectory;}
 #endif
-                return Application.persistentDataPath;
+                return !string.IsNullOrEmpty(ReleaseQa.Root) ? ReleaseQa.Root : Application.persistentDataPath;
             }
         }
 

@@ -18,3 +18,8 @@ obj/
 /MonoBleedingEdge/
 /UnityPlayer.dll
 /UnityCrashHandler64.exe
+
+# Generated Unity test-runner scenes, never source levels
+/Assets/InitTestScene*.unity
+/Assets/InitTestScene*.unity.meta
+/Build/
